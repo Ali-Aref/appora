@@ -59,14 +59,14 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1.5">
           <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
             <Sparkles aria-hidden className="size-3 text-[var(--accent)]" />
-            Sprint 01 feasibility preview
+            Sprint 02 vertical slice
           </span>
           <ThemeToggle />
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
             <Link href="/sign-in">Sign in</Link>
           </Button>
           <Button asChild size="sm" className="hidden sm:inline-flex">
-            <Link href="/dashboard">Dashboard</Link>
+            <Link href="/sign-up">Get started</Link>
           </Button>
 
           <DropdownMenu>

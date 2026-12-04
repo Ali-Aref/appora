@@ -362,13 +362,13 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S02-01 — Implement authentication/session handling in the Next.js app, including sign-in/sign-out, protected route groups, middleware/redirects and account recovery as supported by the selected identity provider.
-- [ ] S02-02 — Implement a server-only authorization and data-access layer, then workspace ownership, app creation, project creation, initial release and app/project listing, rename, duplicate and delete operations through Route Handlers and Server Actions.
-- [ ] S02-03 — Build polished dashboard and app/project pages using Server Components for reads and client components for interaction, with search, empty states and quick-start flow.
-- [ ] S02-04 — Implement drag/drop and file picker for PNG/JPEG captures; detect dimensions, create thumbnails, validate MIME/signatures and enforce safe upload limits.
-- [ ] S02-05 — Implement authorized asset upload through a Next.js Route Handler, completion, private read URLs, object ownership and asset deletion policy.
-- [ ] S02-06 — Create one editable starter layout with a headline, background, capture slot and simple phone frame. Load it using the persisted document contract.
-- [ ] S02-07 — Implement autosave, explicit save state and revision conflict handling. Create a basic client PNG export for one supported size and an actual download action.
+- [x] S02-01 — Implement authentication/session handling in the Next.js app, including sign-in/sign-out, protected route groups, middleware/redirects and account recovery as supported by the selected identity provider.
+- [x] S02-02 — Implement a server-only authorization and data-access layer, then workspace ownership, app creation, project creation, initial release and app/project listing, rename, duplicate and delete operations through Route Handlers and Server Actions.
+- [x] S02-03 — Build polished dashboard and app/project pages using Server Components for reads and client components for interaction, with search, empty states and quick-start flow.
+- [x] S02-04 — Implement drag/drop and file picker for PNG/JPEG captures; detect dimensions, create thumbnails, validate MIME/signatures and enforce safe upload limits.
+- [x] S02-05 — Implement authorized asset upload through a Next.js Route Handler, completion, private read URLs, object ownership and asset deletion policy.
+- [x] S02-06 — Create one editable starter layout with a headline, background, capture slot and simple phone frame. Load it using the persisted document contract.
+- [x] S02-07 — Implement autosave, explicit save state and revision conflict handling. Create a basic client PNG export for one supported size and an actual download action.
 
 #### Acceptance tests
 

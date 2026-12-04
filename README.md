@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 01 — foundation, design system and rendering proof of concept**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 02 — authentication, workspaces, apps, private captures and the first persisted export**.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -14,12 +14,14 @@ Requirements:
 
 - Node.js 22+
 - pnpm 10+ (this repo pins `pnpm@12.24.0` via `packageManager`)
-- Optional: Docker for PostgreSQL, Redis and MinIO (not required for the Sprint 01 demo)
+- Optional: Docker for PostgreSQL, Redis and MinIO (not required locally; Sprint 02 uses embedded PGlite and private local storage by default)
 
 ```bash
 pnpm install          # also copies pinned fonts and generates synthetic fixture assets
 pnpm dev              # http://localhost:3000
 ```
+
+Open `/sign-up`, create an account and follow the dashboard quick start. With no `DATABASE_URL`, the app creates `.data/pglite` and applies migrations automatically. Uploaded captures stay under `.data/assets` and are served only through authorized routes.
 
 The prepare script runs automatically after install. To rerun it manually:
 
@@ -33,17 +35,23 @@ pnpm fixtures:assets
 | Route | Purpose |
 | --- | --- |
 | `/` | Public marketing shell using a real renderer preview |
-| `/studio` | Interactive editor prototype (fixtures only; no persistence yet) |
+| `/sign-up` / `/sign-in` | Account creation, credentials sign-in and protected workspace access |
+| `/dashboard` | Workspace overview with real apps, projects, assets and quick start |
+| `/dashboard/apps` | App listing, creation, rename, duplicate and delete |
+| `/dashboard/projects` | Searchable project listing and project creation |
+| `/dashboard/assets` | Private capture library with drag/drop upload and deletion policy |
+| `/studio/[projectId]` | Persisted project editor with autosave, conflict handling and exact-size PNG export |
+| `/studio` | Renderer fixture studio (still no persistence; useful for renderer inspection) |
 | `/design-system` | Tokens, components, themes, focus and overlay states |
 | `/lab/render/phone` | Exact-size phone render with diagnostics |
 | `/lab/render/tablet` | Exact-size tablet render |
 | `/lab/render/panorama?artboard=0` | Panorama slice 1 (change `artboard` to `1` for slice 2) |
 | `/lab/rtl` | Arabic-script shaping, bidi and measurement lab |
-| `/dashboard` | Responsive workspace shell |
-| `/admin` | Administration route-group shell |
+| `/admin` | Administration route-group shell (Sprint 10) |
 | `/api/health` | Runtime and service-status JSON |
+| `/api/v1/...` | Versioned workspace, app, project, release document and asset APIs |
 
-The studio demo is optimized for desktop-sized browser windows. It is a feasibility prototype: edits are **not persisted**, and fixture data is clearly labelled as demo content. Sprint 02 adds accounts, real projects, uploads and autosave.
+The project editor is optimized for desktop-sized browser windows. The fixture studio remains a demo: its edits are **not persisted**. Real projects use the same renderer, but every save creates an immutable revision in PostgreSQL/PGlite.
 
 ---
 
@@ -99,6 +107,8 @@ apps/
   worker/     BullMQ consumer + headless Chromium renderer; no public HTTP API
 packages/
   ui/                 Design system and tokens
+  contracts/          Auth, app, project and save Zod contracts
+  database/           Drizzle schema, SQL migrations, PostgreSQL/PGlite client
   design-document/    Versioned Zod document schema, migrations, helpers
   editor-core/        Commands, transactions and undo/redo history
   renderer/           Shared Canvas 2D renderer used by browser and worker
@@ -116,11 +126,13 @@ Key decisions:
 - **Rendering:** one shared Canvas 2D renderer. The worker injects the same browser bundle into Playwright Chromium. See [ADR-0002](./docs/adr/0002-rendering-engine.md).
 - **Documents:** engine-independent, versioned JSON with explicit migrations. Konva/DOM state is never serialized. See [ADR-0003](./docs/adr/0003-design-document-and-migrations.md).
 - **Runtime boundaries:** one Next.js app plus one long-lived worker; Route Handlers validate and enqueue, they do not render inline. See [ADR-0001](./docs/adr/0001-monorepo-and-runtime-boundaries.md).
-- **Auth/storage:** Auth.js with JWT sessions, server-only membership checks, private assets and optimistic concurrency, implemented from Sprint 02. See [ADR-0004](./docs/adr/0004-auth-storage-and-server-boundaries.md).
+- **Auth/storage:** Auth.js with JWT sessions, server-only membership checks, private assets and optimistic concurrency. See [ADR-0004](./docs/adr/0004-auth-storage-and-server-boundaries.md) and [ADR-0005](./docs/adr/0005-sprint-02-persistence-and-uploads.md).
+- **Persistence:** PostgreSQL in deployment, embedded PGlite locally/CI, Drizzle schema and append-only SQL migrations. No external service is required to run Sprint 02.
+- **Uploads:** authenticated multipart route, PNG/JPEG signature and Sharp decode validation, metadata stripping, thumbnails, 20MB/40MP limits and workspace-checked private read routes.
 
 ### Environment
 
-Copy `.env.example` to `.env` when a feature needs external services. Sprint 01 needs no environment file. Validation lives in `apps/web/lib/env.ts` and `apps/worker/src/env.ts`; secrets are never included in client bundles.
+Copy `.env.example` to `.env` when you need to override defaults. Sprint 02 works without an environment file: it uses `AUTH_SECRET` development defaults, `.data/pglite` and private local storage. Set `DATABASE_URL` for PostgreSQL, `AUTH_SECRET` for a real deployment, and `APPORA_DATA_DIR` to relocate local data. Validation lives in `apps/web/lib/env.ts` and `apps/worker/src/env.ts`; secrets are never included in client bundles.
 
 ### Local services
 
@@ -131,16 +143,16 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 01 does not connect to these services. They are provided so Sprint 02 and later authors start from a reproducible stack.
+Sprint 02 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
 
 ---
 
 ## Testing and quality gates
 
-- **Unit:** design-document schema/migrations, editor commands/history, renderer geometry, text wrapping, device geometry, fixture asset mapping, UI components.
-- **Golden image:** worker output compared with committed goldens (`pixelmatch`, ≤0.1% changed pixels; exact dimensions).
+- **Unit:** contracts, database migrations/constraints, design-document schema/migrations, editor commands/history, renderer geometry, text wrapping, device geometry, fixture asset mapping, UI components.
+- **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, artboard switching, RTL lab.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, artboard switching, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict, rename/duplicate/delete.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
 Run the manual demo steps in [`docs/sprint-reviews/sprint-01.md`](./docs/sprint-reviews/sprint-01.md).
@@ -149,26 +161,34 @@ Run the manual demo steps in [`docs/sprint-reviews/sprint-01.md`](./docs/sprint-
 
 ## Current scope and limitations
 
-Implemented in Sprint 01:
+Implemented through Sprint 02:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
 - Public, auth, workspace, studio and admin route-group shells.
 - Engine-independent document schema, migration runner, commands and undo/redo.
 - Shared canvas renderer: text wrapping, custom fonts, RTL, shapes, gradients, images, masks, device frames, groups and panorama clipping.
+- Auth.js credentials sign-in/sign-up, JWT sessions and protected dashboard routes.
+- Workspaces, apps, projects, initial releases and immutable design revisions.
+- Private PNG/JPEG uploads with signature/decode validation, thumbnails, metadata stripping and ownership-checked read/delete routes.
+- Persisted starter project layout, debounced autosave, explicit save state, optimistic conflict handling and exact-size PNG export.
+- Dashboard, apps, projects, assets and project studio pages with search, empty states and quick start.
 - Browser render lab, RTL lab, worker CLI, BullMQ skeleton and golden-image fixtures.
 
 Deferred deliberately:
 
-- Real authentication, workspaces, uploads, persistence and autosave — Sprint 02.
-- Professional multi-artboard editor, layers/typography inspector and snapping — Sprint 03/04.
+- Professional multi-artboard editor, richer layers/typography inspector and snapping — Sprint 03/04.
 - Full device variant engine — Sprint 05.
-- Templates, brand kits, store validation, localized exports, release management — later sprints.
+- Templates, brand kits, store validation, localized exports and release management/history UI — later sprints.
+- S3-compatible production storage, OIDC identity and production hardening — later sprints.
 - Subscriptions, pricing, billing and payments are excluded from the product.
 
 Known issues:
 
-- Playwright Chromium must be installed separately for worker/e2e tests.
-- The studio prototype does not persist edits.
+- Playwright Chromium must be installed separately for worker/e2e tests. This host also required system browser libraries and Fontconfig.
+- The fixture studio at `/studio` still does not persist edits; use a real project studio for autosave.
+- Local credentials are a development identity path. Production OIDC, account recovery and a production `AUTH_SECRET` must be configured before launch.
+- Default local persistence is single-process PGlite. Set `DATABASE_URL` for multi-instance deployments.
 - Native `100%` zoom on a 4K artboard can exceed available browser memory; preview uses a fit scale, exports are one artboard at a time.
+- Browser export is one PNG at a time. Worker batch rendering, ZIP packaging, store validation and localization arrive in later sprints.
 - Canvas shaping is verified in Chromium. Cross-browser differences are tracked for Sprint 11.

@@ -8,20 +8,20 @@ import {
 } from '@appora/renderer';
 import { Lens } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fixtureAssetUrls } from '@/lib/fixtures';
 import { layerBounds, layerContains } from '@/lib/studio/bounds';
-import { useDemoStudio } from '@/lib/studio/demo-store';
 import { cn } from '@appora/ui';
+import { useStudio } from './studio-provider';
 
 type Size = { width: number; height: number };
 
 const assetCache = new Map<string, Promise<RenderAssets>>();
 
-function assetsFor(fixtureId: string): Promise<RenderAssets> {
-  const cached = assetCache.get(fixtureId);
+function assetsFor(urls: Record<string, string>): Promise<RenderAssets> {
+  const key = JSON.stringify(urls);
+  const cached = assetCache.get(key);
   if (cached) return cached;
-  const promise = loadAssetsFromUrls(fixtureAssetUrls(fixtureId));
-  assetCache.set(fixtureId, promise);
+  const promise = loadAssetsFromUrls(urls);
+  assetCache.set(key, promise);
   return promise;
 }
 
@@ -30,15 +30,15 @@ export function StudioCanvas({
 }: {
   onWarnings: (warnings: RenderWarning[]) => void;
 }) {
-  const document = useDemoStudio((state) => state.document);
-  const fixtureId = useDemoStudio((state) => state.fixtureId);
-  const artboardIndex = useDemoStudio((state) => state.artboardIndex);
-  const selectedLayerId = useDemoStudio((state) => state.selectedLayerId);
-  const zoom = useDemoStudio((state) => state.zoom);
-  const selectLayer = useDemoStudio((state) => state.selectLayer);
-  const execute = useDemoStudio((state) => state.execute);
-  const beginDrag = useDemoStudio((state) => state.beginDrag);
-  const endDrag = useDemoStudio((state) => state.endDrag);
+  const document = useStudio((state) => state.document);
+  const assets = useStudio((state) => state.assets);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const selectedLayerId = useStudio((state) => state.selectedLayerId);
+  const zoom = useStudio((state) => state.zoom);
+  const selectLayer = useStudio((state) => state.selectLayer);
+  const execute = useStudio((state) => state.execute);
+  const beginDrag = useStudio((state) => state.beginDrag);
+  const endDrag = useStudio((state) => state.endDrag);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -52,6 +52,12 @@ export function StudioCanvas({
     if (!selectedLayerId || !artboard) return null;
     return artboard.layers.find((layer) => layer.id === selectedLayerId) ?? null;
   }, [artboard, selectedLayerId]);
+
+  const assetUrls = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const asset of assets) map[asset.id] = asset.contentUrl;
+    return map;
+  }, [assets]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -87,10 +93,10 @@ export function StudioCanvas({
 
     (async () => {
       try {
-        const assets = await assetsFor(fixtureId);
+        const loaded = await assetsFor(assetUrls);
         if (cancelled) return;
         const result = await renderArtboardToCanvas(canvas, document, artboardIndex, {
-          assets,
+          assets: loaded,
           scale,
           missingAsset: 'warn',
         });
@@ -108,7 +114,7 @@ export function StudioCanvas({
     return () => {
       cancelled = true;
     };
-  }, [document, artboardIndex, fixtureId, scale, artboard, onWarnings]);
+  }, [document, artboardIndex, assetUrls, scale, artboard, onWarnings]);
 
   const drag = useRef<{
     pointerId: number;

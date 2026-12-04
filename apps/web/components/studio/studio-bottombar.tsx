@@ -3,8 +3,7 @@
 import { Badge, cn } from '@appora/ui';
 import type { RenderWarning } from '@appora/renderer';
 import { AlertTriangle, CheckCircle2, Maximize2 } from 'lucide-react';
-import { getFixture } from '@appora/test-fixtures';
-import { useDemoStudio } from '@/lib/studio/demo-store';
+import { useStudio } from './studio-provider';
 
 const zoomOptions = [
   { value: 'fit' as const, label: 'Fit' },
@@ -14,14 +13,14 @@ const zoomOptions = [
 ];
 
 export function StudioBottombar({ warnings }: { warnings: RenderWarning[] }) {
-  const fixtureId = useDemoStudio((state) => state.fixtureId);
-  const document = useDemoStudio((state) => state.document);
-  const artboardIndex = useDemoStudio((state) => state.artboardIndex);
-  const setArtboard = useDemoStudio((state) => state.setArtboard);
-  const zoom = useDemoStudio((state) => state.zoom);
-  const setZoom = useDemoStudio((state) => state.setZoom);
+  const fixtureId = useStudio((state) => state.fixtureId);
+  const project = useStudio((state) => state.project);
+  const document = useStudio((state) => state.document);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const setArtboard = useStudio((state) => state.setArtboard);
+  const zoom = useStudio((state) => state.zoom);
+  const setZoom = useStudio((state) => state.setZoom);
 
-  const fixture = getFixture(fixtureId);
   const artboard = document.artboards[artboardIndex];
 
   return (
@@ -75,7 +74,7 @@ export function StudioBottombar({ warnings }: { warnings: RenderWarning[] }) {
         </span>
 
         <span className="hidden text-[10px] text-[var(--muted-foreground)] lg:inline">
-          {fixture.title}
+          {project?.name ?? fixtureId}
         </span>
 
         <div className="flex items-center gap-0.5 rounded-md border border-[var(--border)] p-0.5">

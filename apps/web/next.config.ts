@@ -10,8 +10,10 @@ const nextConfig: NextConfig = {
     '@appora/renderer',
     '@appora/device-library',
     '@appora/test-fixtures',
+    '@appora/contracts',
+    '@appora/database',
   ],
-  serverExternalPackages: ['sharp'],
+  serverExternalPackages: ['sharp', '@electric-sql/pglite', 'pg', 'bcryptjs'],
   experimental: {
     optimizePackageImports: ['lucide-react', '@appora/ui'],
   },

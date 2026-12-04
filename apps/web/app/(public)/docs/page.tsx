@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Documentation',
-  description: 'Run Appora locally, render fixtures, and review the Sprint 01 architecture decisions.',
+  description: 'Run Appora locally, create a persisted project, render fixtures and review the architecture decisions.',
 };
 
 const commands = [
@@ -16,21 +16,21 @@ const commands = [
   ['pnpm --filter @appora/worker render phone', 'Render one fixture with the headless worker.'],
   ['pnpm fixtures:goldens', 'Regenerate committed golden images.'],
   ['pnpm benchmark:renderer', 'Measure render time and memory for large fixtures.'],
-  ['pnpm deps:up', 'Start PostgreSQL, Redis and MinIO via Docker (optional in S01).'],
+  ['pnpm deps:up', 'Start PostgreSQL, Redis and MinIO via Docker (optional through S02).'],
 ];
 
 export default function DocsPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-14">
       <div className="max-w-3xl">
-        <Badge variant="accent">Sprint 01</Badge>
+        <Badge variant="accent">Sprint 02</Badge>
         <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] text-[var(--foreground)]">
           Building Appora in the open
         </h1>
         <p className="mt-4 text-[15px] leading-7 text-[var(--muted-foreground)]">
           Appora is a browser-based screenshot studio built one reviewed sprint at a time. This page
-          documents the current feasibility increment: the design system, application shell, design
-          document contract, shared renderer and worker proof.
+          documents the current working increment: accounts, private workspaces, apps, projects,
+          validated captures, autosaved revisions and the shared browser/worker renderer.
         </p>
       </div>
 
@@ -84,12 +84,12 @@ export default function DocsPage() {
           <PanelBody>
             <ul className="space-y-3">
               {[
-                'Exact-dimension phone, tablet and panorama fixtures',
-                'Shared browser/worker canvas renderer',
-                'Pinned Inter and Noto Sans Arabic fonts',
-                'Arabic-script and mixed-direction fixtures',
-                'Device masks, gradients, groups and clipping',
-                'Versioned document schema and migration runner',
+                'Auth.js sessions and protected workspace routes',
+                'Private PNG/JPEG uploads with signature and decode checks',
+                'Apps, projects and immutable design revisions',
+                'Debounced autosave with 409 revision conflicts',
+                'Exact-dimension PNG export from persisted projects',
+                'Shared browser/worker canvas renderer and versioned document schema',
               ].map((item) => (
                 <li key={item} className="flex gap-2 text-[12px] leading-5 text-[var(--muted-foreground)]">
                   <CheckCircle2 aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[var(--success)]" />
@@ -115,6 +115,7 @@ export default function DocsPage() {
               ['ADR-0002', 'Canvas 2D shared renderer and headless Chromium'],
               ['ADR-0003', 'Engine-independent design document and migrations'],
               ['ADR-0004', 'Auth.js sessions, server-only authorization and storage boundaries'],
+              ['ADR-0005', 'Drizzle/PostgreSQL + PGlite fallback, private uploads and optimistic saves'],
             ].map(([id, title]) => (
               <div key={id} className="flex gap-3">
                 <Badge variant="outline" className="h-fit shrink-0 font-mono">

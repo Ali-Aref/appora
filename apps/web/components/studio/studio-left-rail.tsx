@@ -1,11 +1,11 @@
 'use client';
 
 import { Badge, PanelDescription, PanelTitle, cn } from '@appora/ui';
-import { getFixture, getFixtureAsset } from '@appora/test-fixtures';
-import { Box, Frame, Image as ImageIcon, Sparkles, Type } from 'lucide-react';
+import { getFixtureAsset } from '@appora/test-fixtures';
+import { Box, Frame, Image as ImageIcon, Upload } from 'lucide-react';
 import { useState } from 'react';
-import { useDemoStudio } from '@/lib/studio/demo-store';
-import { fixtureAssetUrl } from '@/lib/fixtures';
+import { AssetUploader, type UploadedAsset } from '@/components/workspace/asset-uploader';
+import { useStudio, useStudioStore } from './studio-provider';
 import { LayerList } from './layer-list';
 
 const tabs = [
@@ -14,11 +14,46 @@ const tabs = [
 ] as const;
 
 export function StudioLeftRail() {
-  const fixtureId = useDemoStudio((state) => state.fixtureId);
+  const mode = useStudio((state) => state.mode);
+  const project = useStudio((state) => state.project);
+  const assets = useStudio((state) => state.assets);
+  const document = useStudio((state) => state.document);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const selectedLayerId = useStudio((state) => state.selectedLayerId);
+  const setAssets = useStudio((state) => state.setAssets);
+  const store = useStudioStore();
   const [tab, setTab] = useState<'assets' | 'layers'>('layers');
-  const fixture = getFixture(fixtureId);
 
-  const uniqueAssets = [...new Set(fixture.assetIds)];
+  function assignCapture(asset: UploadedAsset) {
+    const state = store.getState();
+    const updated = [
+      {
+        id: asset.id,
+        originalName: asset.originalName,
+        width: asset.width,
+        height: asset.height,
+        contentUrl: asset.contentUrl,
+        thumbnailUrl: asset.thumbnailUrl,
+        kind: 'capture' as const,
+      },
+      ...state.assets.filter((item) => item.id !== asset.id),
+    ];
+    setAssets(updated);
+    const artboard = state.document.artboards[state.artboardIndex];
+    const selected = artboard?.layers.find((layer) => layer.id === selectedLayerId);
+    const device =
+      selected?.type === 'device'
+        ? selected
+        : artboard?.layers.find((layer) => layer.type === 'device');
+    if (device) {
+      state.execute({ type: 'device.capture.set', layerId: device.id, assetId: asset.id });
+    }
+    const slot = state.document.captureSlots[0];
+    if (slot) {
+      state.execute({ type: 'captureSlot.asset.set', slotId: slot.id, assetId: asset.id });
+    }
+    setTab('layers');
+  }
 
   return (
     <aside className="flex h-full w-[264px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
@@ -46,27 +81,44 @@ export function StudioLeftRail() {
         <LayerList />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
-          <PanelTitle className="text-xs">Demo captures</PanelTitle>
+          <PanelTitle className="text-xs">
+            {mode === 'project' ? 'Project captures' : 'Demo captures'}
+          </PanelTitle>
           <PanelDescription className="mt-1">
-            Synthetic fixtures bundled with the renderer. Real uploads arrive in Sprint 02.
+            {mode === 'project'
+              ? 'Private uploads. Assigning one replaces the selected phone capture.'
+              : 'Synthetic fixtures bundled with the renderer.'}
           </PanelDescription>
+
+          {mode === 'project' && project ? (
+            <div className="mt-3">
+              <AssetUploader
+                workspaceId={project.workspaceId}
+                projectId={project.id}
+                compact
+                label="Upload capture"
+                onUploaded={assignCapture}
+              />
+            </div>
+          ) : null}
+
           <div className="mt-4 grid grid-cols-2 gap-2">
-            {uniqueAssets.map((assetId) => {
-              const asset = getFixtureAsset(assetId);
-              if (!asset) return null;
+            {assets.map((asset) => {
+              const fixtureAsset = getFixtureAsset(asset.id);
               return (
                 <figure
-                  key={assetId}
+                  key={asset.id}
                   className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]"
                 >
                   <img
-                    src={fixtureAssetUrl(assetId)}
-                    alt={asset.description}
+                    src={asset.thumbnailUrl}
+                    alt={asset.originalName}
                     className="aspect-square w-full object-cover"
                     loading="lazy"
                   />
                   <figcaption className="truncate px-1.5 py-1 text-[9px] text-[var(--muted-foreground)]">
-                    {asset.file}
+                    {fixtureAsset?.description ??
+                      (asset.kind === 'starter' ? 'Starter sample' : asset.originalName)}
                   </figcaption>
                 </figure>
               );
@@ -80,34 +132,40 @@ export function StudioLeftRail() {
             <div className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
               <p className="flex justify-between gap-3">
                 <span>Artboards</span>
-                <span className="font-mono text-[var(--foreground)]">{fixture.document.artboards.length}</span>
+                <span className="font-mono text-[var(--foreground)]">{document.artboards.length}</span>
               </p>
               <p className="flex justify-between gap-3">
                 <span>Schema</span>
-                <span className="font-mono text-[var(--foreground)]">v{fixture.document.schemaVersion}</span>
+                <span className="font-mono text-[var(--foreground)]">v{document.schemaVersion}</span>
               </p>
               <p className="flex justify-between gap-3">
                 <span>Assets</span>
-                <span className="font-mono text-[var(--foreground)]">{uniqueAssets.length}</span>
+                <span className="font-mono text-[var(--foreground)]">{assets.length}</span>
+              </p>
+              <p className="flex justify-between gap-3">
+                <span>Artboard</span>
+                <span className="font-mono text-[var(--foreground)]">
+                  {artboardIndex + 1}/{document.artboards.length}
+                </span>
               </p>
             </div>
           </div>
 
           <div className="mt-6 rounded-md border border-dashed border-[var(--border-strong)] p-3">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--foreground)]">
-              <Sparkles aria-hidden className="size-3 text-[var(--accent)]" /> Coming next
+              <Upload aria-hidden className="size-3 text-[var(--accent)]" />
+              {mode === 'project' ? 'Real autosave' : 'Demo only'}
             </p>
-            <ul className="mt-2 space-y-1.5 text-[11px] leading-5 text-[var(--muted-foreground)]">
-              <li className="flex items-center gap-1.5">
-                <Type aria-hidden className="size-3" /> Editable brand typography
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Frame aria-hidden className="size-3" /> Device variants
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Badge variant="outline" className="px-1 py-0 text-[9px]">S02</Badge> Real uploads and saves
-              </li>
-            </ul>
+            <p className="mt-1 text-[10px] leading-4 text-[var(--muted-foreground)]">
+              {mode === 'project'
+                ? 'Edits are debounced and saved as immutable revisions. Conflicts never silently overwrite.'
+                : 'This fixture editor is not persisted. Sign in to create a real project.'}
+            </p>
+            {mode === 'demo' ? (
+              <Badge variant="warning" className="mt-2 px-1.5 py-0 text-[9px]">
+                <Frame aria-hidden className="mr-1 size-2.5" /> Not persisted
+              </Badge>
+            ) : null}
           </div>
         </div>
       )}

@@ -14,55 +14,84 @@ import {
   TooltipTrigger,
   toast,
 } from '@appora/ui';
-import { getFixture, fixtureById } from '@appora/test-fixtures';
+import { fixtureById } from '@appora/test-fixtures';
 import { disposeRenderAssets, loadAssetsFromUrls, renderArtboardToDataUrl } from '@appora/renderer';
 import {
   ChevronDown,
   Download,
   ExternalLink,
+  FolderOpen,
   Home,
   Redo2,
+  RotateCcw,
   Save,
   Undo2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { fixtureAssetUrls } from '@/lib/fixtures';
-import { useDemoStudio } from '@/lib/studio/demo-store';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BrandMark } from '@/components/brand';
+import { useStudio } from './studio-provider';
 
 const fixtureOptions = ['phone', 'tablet', 'panorama', 'rtl', 'feature-matrix'];
 
+function saveLabel(state: string): string {
+  switch (state) {
+    case 'unsaved':
+      return 'Unsaved changes';
+    case 'saving':
+      return 'Saving…';
+    case 'saved':
+      return 'Saved';
+    case 'conflict':
+      return 'Revision conflict';
+    case 'error':
+      return 'Save failed';
+    default:
+      return 'Demo fixture';
+  }
+}
+
 export function StudioTopbar() {
-  const fixtureId = useDemoStudio((state) => state.fixtureId);
-  const designDocument = useDemoStudio((state) => state.document);
-  const artboardIndex = useDemoStudio((state) => state.artboardIndex);
-  const canUndo = useDemoStudio((state) => state.canUndo);
-  const canRedo = useDemoStudio((state) => state.canRedo);
-  const undoLabel = useDemoStudio((state) => state.undoLabel);
-  const redoLabel = useDemoStudio((state) => state.redoLabel);
-  const saveState = useDemoStudio((state) => state.saveState);
-  const setFixture = useDemoStudio((state) => state.setFixture);
-  const undo = useDemoStudio((state) => state.undo);
-  const redo = useDemoStudio((state) => state.redo);
+  const fixtureId = useStudio((state) => state.fixtureId);
+  const document = useStudio((state) => state.document);
+  const revision = useStudio((state) => state.revision);
+  const assets = useStudio((state) => state.assets);
+  const project = useStudio((state) => state.project);
+  const release = useStudio((state) => state.release);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const canUndo = useStudio((state) => state.canUndo);
+  const canRedo = useStudio((state) => state.canRedo);
+  const undoLabel = useStudio((state) => state.undoLabel);
+  const redoLabel = useStudio((state) => state.redoLabel);
+  const saveState = useStudio((state) => state.saveState);
+  const saveError = useStudio((state) => state.saveError);
+  const conflictRevision = useStudio((state) => state.conflictRevision);
+  const setFixture = useStudio((state) => state.setFixture);
+  const undo = useStudio((state) => state.undo);
+  const redo = useStudio((state) => state.redo);
+  const saveNow = useStudio((state) => state.saveNow);
+  const reloadLatest = useStudio((state) => state.reloadLatest);
 
   const [exporting, setExporting] = useState(false);
-  const fixture = getFixture(fixtureId);
+  const isProject = Boolean(project && release);
 
   async function exportPng() {
     setExporting(true);
-    let assets;
+    let loaded;
     try {
-      assets = await loadAssetsFromUrls(fixtureAssetUrls(fixtureId));
-      const result = await renderArtboardToDataUrl(designDocument, artboardIndex, {
-        assets,
+      const urls: Record<string, string> = {};
+      for (const asset of assets) urls[asset.id] = asset.contentUrl;
+      loaded = await loadAssetsFromUrls(urls);
+      const result = await renderArtboardToDataUrl(document, artboardIndex, {
+        assets: loaded,
         scale: 1,
       });
       const anchor = window.document.createElement('a');
-      const safeName = fixture.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const title = project?.name ?? fixtureId;
+      const safeName = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       anchor.href = result.dataUrl;
-      anchor.download = `${safeName}-${artboardIndex + 1}-${result.width}x${result.height}.png`;
+      anchor.download = `${safeName || 'appora'}-${artboardIndex + 1}-${result.width}x${result.height}.png`;
       window.document.body.append(anchor);
       anchor.click();
       anchor.remove();
@@ -74,7 +103,7 @@ export function StudioTopbar() {
         description: error instanceof Error ? error.message : 'Unknown renderer error.',
       });
     } finally {
-      if (assets) disposeRenderAssets(assets);
+      if (loaded) disposeRenderAssets(loaded);
       setExporting(false);
     }
   }
@@ -83,51 +112,60 @@ export function StudioTopbar() {
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3">
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button asChild variant="ghost" size="icon-sm" aria-label="Back to home">
-            <Link href="/">
-              <Home aria-hidden />
+          <Button asChild variant="ghost" size="icon-sm" aria-label={isProject ? 'Back to project' : 'Back to home'}>
+            <Link href={project ? `/dashboard/projects/${project.id}` : '/'}>
+              {project ? <FolderOpen aria-hidden /> : <Home aria-hidden />}
             </Link>
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Home</TooltipContent>
+        <TooltipContent>{isProject ? 'Back to project' : 'Home'}</TooltipContent>
       </Tooltip>
 
       <div className="flex items-center gap-2">
         <BrandMark className="size-7 rounded-lg" />
         <div className="min-w-0">
           <p className="truncate text-[12px] font-semibold leading-4 text-[var(--foreground)]">
-            Appora studio
+            {project?.name ?? 'Appora studio'}
           </p>
           <p className="truncate text-[10px] leading-3 text-[var(--muted-foreground)]">
-            Demo fixture · not persisted
+            {isProject
+              ? `${release?.name ?? 'Release'} · ${document.metadata.fixture ? 'Demo content' : 'Persisted project'}`
+              : 'Demo fixture · not persisted'}
           </p>
         </div>
       </div>
 
       <span className="mx-2 h-5 w-px bg-[var(--border)]" aria-hidden />
 
-      <label className="sr-only" htmlFor="fixture-select">
-        Fixture
-      </label>
-      <select
-        id="fixture-select"
-        value={fixtureId}
-        onChange={(event) => setFixture(event.target.value)}
-        className="h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
-      >
-        {fixtureOptions.map((id) => {
-          const item = fixtureById.get(id);
-          return (
-            <option key={id} value={id}>
-              {item?.title ?? id}
-            </option>
-          );
-        })}
-      </select>
-
-      <Badge variant="warning" className="hidden md:inline-flex">
-        Demo data
-      </Badge>
+      {isProject ? (
+        <Badge variant="outline" className="hidden md:inline-flex">
+          Revision {revision}
+        </Badge>
+      ) : (
+        <>
+          <label className="sr-only" htmlFor="fixture-select">
+            Fixture
+          </label>
+          <select
+            id="fixture-select"
+            value={fixtureId}
+            onChange={(event) => setFixture(event.target.value)}
+            className="h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
+          >
+            {fixtureOptions.map((id) => {
+              const item = fixtureById.get(id);
+              return (
+                <option key={id} value={id}>
+                  {item?.title ?? id}
+                </option>
+              );
+            })}
+          </select>
+          <Badge variant="warning" className="hidden md:inline-flex">
+            Demo data
+          </Badge>
+        </>
+      )}
 
       <div className="ml-auto flex items-center gap-1">
         <Tooltip>
@@ -164,27 +202,56 @@ export function StudioTopbar() {
         <span
           className="hidden items-center gap-1.5 text-[11px] text-[var(--muted-foreground)] sm:flex"
           aria-live="polite"
+          title={saveError ?? undefined}
         >
           <Save aria-hidden className="size-3" />
-          {saveState === 'unsaved'
-            ? 'Unsaved changes'
-            : saveState === 'saved'
-              ? 'Saved'
-              : saveState === 'conflict'
-                ? 'Revision conflict'
-                : 'Demo fixture'}
+          {saveLabel(saveState)}
         </span>
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button asChild variant="ghost" size="icon-sm" aria-label="Open render lab">
-              <Link href={`/lab/render/${fixtureId}`} target="_blank">
-                <ExternalLink aria-hidden />
-              </Link>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Open exact-size render lab</TooltipContent>
-        </Tooltip>
+        {isProject ? (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => void saveNow()}
+                  aria-label="Save now"
+                  loading={saveState === 'saving'}
+                >
+                  <Save aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Save now</TooltipContent>
+            </Tooltip>
+            {saveState === 'conflict' ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void reloadLatest()}
+                    aria-label={`Reload latest revision${conflictRevision === null ? '' : ` ${conflictRevision}`}`}
+                  >
+                    <RotateCcw aria-hidden /> Reload
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Load the latest saved revision and discard local edits</TooltipContent>
+              </Tooltip>
+            ) : null}
+          </>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button asChild variant="ghost" size="icon-sm" aria-label="Open render lab">
+                <Link href={`/lab/render/${fixtureId}`} target="_blank">
+                  <ExternalLink aria-hidden />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Open exact-size render lab</TooltipContent>
+          </Tooltip>
+        )}
 
         <ThemeToggle />
 
@@ -194,23 +261,33 @@ export function StudioTopbar() {
               Export <ChevronDown aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuLabel>Current artboard</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => void exportPng()} disabled={exporting}>
               <Download aria-hidden />
               {exporting ? 'Rendering…' : 'Download PNG (exact size)'}
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href={`/lab/render/${fixtureId}`} target="_blank">
-                <ExternalLink aria-hidden /> Compare in render lab
-              </Link>
-            </DropdownMenuItem>
+            {isProject ? (
+              <DropdownMenuItem asChild>
+                <Link href={`/dashboard/projects/${project?.id}`}>
+                  <FolderOpen aria-hidden /> Project overview
+                </Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem asChild>
+                <Link href={`/lab/render/${fixtureId}`} target="_blank">
+                  <ExternalLink aria-hidden /> Compare in render lab
+                </Link>
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
         <Button asChild variant="primary" size="sm" className="ml-1">
-          <Link href="/dashboard">Dashboard</Link>
+          <Link href={isProject ? `/dashboard/projects/${project?.id}` : '/dashboard'}>
+            {isProject ? 'Project' : 'Dashboard'}
+          </Link>
         </Button>
       </div>
     </header>

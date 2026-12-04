@@ -72,7 +72,7 @@ export default function HomePage() {
           <div className="animate-in-up">
             <Badge variant="accent" className="mb-6 gap-1.5 px-3 py-1">
               <Sparkles aria-hidden className="size-3" />
-              Sprint 01 · renderer proof of concept
+              Sprint 02 · accounts, projects, uploads and export
             </Badge>
             <h1 className="max-w-2xl text-balance text-[44px] font-semibold leading-[1.04] tracking-[-0.045em] text-[var(--foreground)] sm:text-[58px]">
               Store screenshots that look as good as your app.
@@ -83,17 +83,17 @@ export default function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Button asChild size="lg">
-                <Link href="/studio">
-                  Open the studio demo
+                <Link href="/sign-up">
+                  Create a free workspace
                   <ArrowRight aria-hidden />
                 </Link>
               </Button>
               <Button asChild size="lg" variant="secondary">
-                <Link href="/design-system">Explore the design system</Link>
+                <Link href="/studio">Open the fixture studio</Link>
               </Button>
             </div>
             <p className="mt-4 text-xs text-[var(--muted-foreground)]">
-              No account required for the fixture demo. Real projects and uploads arrive in Sprint 02.
+              Real accounts, private workspaces, validated uploads and autosaved projects are live. The fixture studio stays available without an account.
             </p>
 
             <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-[var(--border)] pt-6">
@@ -182,8 +182,8 @@ export default function HomePage() {
             From a build artifact to a coherent screenshot set.
           </h2>
           <p className="mt-4 text-[15px] leading-7 text-[var(--muted-foreground)]">
-            The editor is being built in vertical slices. This sprint proves the hardest parts first:
-            the document model, the renderer, device masks, typography and export dimensions.
+            The editor is being built in vertical slices. This sprint delivers the first real vertical slice:
+            accounts, workspaces, apps, projects, private captures, autosave and a store-sized PNG export.
           </p>
         </div>
         <div className="mt-12 grid gap-5 md:grid-cols-3">
@@ -320,13 +320,13 @@ export default function HomePage() {
               Try the editor prototype. Then tell us what feels wrong.
             </h2>
             <p className="mt-3 max-w-xl text-[14px] leading-7 text-[var(--muted-foreground)]">
-              Move a layer, edit a headline, switch the theme and export a PNG. The demo uses synthetic
-              fixtures and does not persist edits yet.
+              Create an account, upload a real capture, edit the starter headline and export a PNG. The
+              fixture studio remains available for renderer inspection without an account.
             </p>
           </div>
           <Button asChild size="lg">
-            <Link href="/studio">
-              Open the studio demo
+            <Link href="/sign-up">
+              Create your workspace
               <ArrowRight aria-hidden />
             </Link>
           </Button>

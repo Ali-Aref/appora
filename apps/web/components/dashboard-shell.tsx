@@ -49,9 +49,9 @@ export type DashboardWorkspace = {
 
 const primaryNav = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, exact: true },
-  { href: '/dashboard/apps', label: 'Apps', icon: AppWindow, later: 'S02' },
-  { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban, later: 'S02' },
-  { href: '/dashboard/assets', label: 'Assets', icon: Boxes, later: 'S02' },
+  { href: '/dashboard/apps', label: 'Apps', icon: AppWindow },
+  { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban },
+  { href: '/dashboard/assets', label: 'Assets', icon: Boxes },
   { href: '/dashboard/brand-kits', label: 'Brand kits', icon: Palette, later: 'S06' },
   { href: '/dashboard/exports', label: 'Exports', icon: Download, later: 'S07' },
 ] as const;

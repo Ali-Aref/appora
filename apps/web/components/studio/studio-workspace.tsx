@@ -1,21 +1,46 @@
 'use client';
 
 import type { RenderWarning } from '@appora/renderer';
-import { Laptop, Move, Type } from 'lucide-react';
+import { AlertTriangle, Laptop, Move, RotateCcw, Type } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { Button } from '@appora/ui';
 import { StudioBottombar } from './studio-bottombar';
 import { StudioCanvas } from './studio-canvas';
 import { StudioInspector } from './studio-inspector';
 import { StudioLeftRail } from './studio-left-rail';
 import { StudioTopbar } from './studio-topbar';
+import { useStudio } from './studio-provider';
 
 export function StudioWorkspace() {
   const [warnings, setWarnings] = useState<RenderWarning[]>([]);
   const onWarnings = useCallback((next: RenderWarning[]) => setWarnings(next), []);
+  const saveState = useStudio((state) => state.saveState);
+  const saveError = useStudio((state) => state.saveError);
+  const mode = useStudio((state) => state.mode);
+  const reloadLatest = useStudio((state) => state.reloadLatest);
+  const saveNow = useStudio((state) => state.saveNow);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--editor-chrome)] text-[var(--foreground)]">
       <StudioTopbar />
+      {mode === 'project' && (saveState === 'error' || saveState === 'conflict') && saveError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 border-b border-[var(--danger)]/20 bg-[var(--danger-soft)] px-3 py-2 text-[11px] text-[var(--danger)]"
+        >
+          <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">{saveError}</span>
+          {saveState === 'conflict' ? (
+            <Button variant="secondary" size="sm" onClick={() => void reloadLatest()}>
+              <RotateCcw aria-hidden /> Reload latest revision
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => void saveNow()}>
+              Retry save
+            </Button>
+          )}
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1">
         <div className="hidden lg:flex">
           <StudioLeftRail />

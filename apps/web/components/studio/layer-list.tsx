@@ -13,7 +13,7 @@ import {
   Square,
   Type,
 } from 'lucide-react';
-import { useDemoStudio } from '@/lib/studio/demo-store';
+import { useStudio } from './studio-provider';
 
 const icons = {
   text: Type,
@@ -24,11 +24,11 @@ const icons = {
 } as const;
 
 export function LayerList() {
-  const document = useDemoStudio((state) => state.document);
-  const artboardIndex = useDemoStudio((state) => state.artboardIndex);
-  const selectedLayerId = useDemoStudio((state) => state.selectedLayerId);
-  const selectLayer = useDemoStudio((state) => state.selectLayer);
-  const execute = useDemoStudio((state) => state.execute);
+  const document = useStudio((state) => state.document);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const selectedLayerId = useStudio((state) => state.selectedLayerId);
+  const selectLayer = useStudio((state) => state.selectLayer);
+  const execute = useStudio((state) => state.execute);
 
   const artboard = document.artboards[artboardIndex];
   const layers = artboard?.layers ?? [];

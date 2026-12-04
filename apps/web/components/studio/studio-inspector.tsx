@@ -14,7 +14,7 @@ import type { Layer, TextLayer } from '@appora/design-document';
 import type { RenderWarning } from '@appora/renderer';
 import { getFixtureAsset } from '@appora/test-fixtures';
 import { AlertTriangle, Frame, Image as ImageIcon, Square, Type } from 'lucide-react';
-import { useDemoStudio } from '@/lib/studio/demo-store';
+import { useStudio } from './studio-provider';
 import { layerBounds } from '@/lib/studio/bounds';
 
 const typeLabels: Record<Layer['type'], string> = {
@@ -34,10 +34,11 @@ const typeIcons = {
 } as const;
 
 export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
-  const document = useDemoStudio((state) => state.document);
-  const artboardIndex = useDemoStudio((state) => state.artboardIndex);
-  const selectedLayerId = useDemoStudio((state) => state.selectedLayerId);
-  const execute = useDemoStudio((state) => state.execute);
+  const document = useStudio((state) => state.document);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const selectedLayerId = useStudio((state) => state.selectedLayerId);
+  const execute = useStudio((state) => state.execute);
+  const assets = useStudio((state) => state.assets);
 
   const artboard = document.artboards[artboardIndex];
   const layer = selectedLayerId
@@ -186,13 +187,14 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
                     }}
                     className="h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs text-[var(--foreground)] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
                   >
-                    {['capture-phone-dashboard', 'capture-phone-activity', 'capture-tablet-dashboard'].map(
-                      (assetId) => (
-                        <option key={assetId} value={assetId}>
-                          {assetId}
-                        </option>
-                      ),
-                    )}
+                    {assets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {getFixtureAsset(asset.id)?.description ?? asset.originalName}
+                      </option>
+                    ))}
+                    {!assets.some((asset) => asset.id === layer.captureAssetId) ? (
+                      <option value={layer.captureAssetId}>{layer.captureAssetId}</option>
+                    ) : null}
                   </select>
                 </Field>
                 <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
@@ -218,13 +220,11 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
                     }
                     className="h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs text-[var(--foreground)] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
                   >
-                    {['decor-orb-2048', 'capture-phone-dashboard', 'capture-phone-activity'].map(
-                      (assetId) => (
-                        <option key={assetId} value={assetId}>
-                          {getFixtureAsset(assetId)?.description ?? assetId}
-                        </option>
-                      ),
-                    )}
+                    {assets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {getFixtureAsset(asset.id)?.description ?? asset.originalName}
+                      </option>
+                    ))}
                   </select>
                 </Field>
                 <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">

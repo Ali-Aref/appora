@@ -2,14 +2,27 @@ import type { Metadata } from 'next';
 import { Badge, Panel, PanelBody, PanelDescription, PanelHeader, PanelTitle } from '@appora/ui';
 import { Activity, FileClock, ShieldCheck, Users } from 'lucide-react';
 import { DashboardShell } from '@/components/dashboard-shell';
+import { signOutAction } from '@/app/(auth)/actions';
+import { requireUser } from '@/lib/server/session';
+import { listWorkspacesForUser } from '@/lib/server/services/users';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Administration',
 };
 
-export default function AdminPage() {
+export default async function AdminPage() {
+  const user = await requireUser();
+  const workspaces = await listWorkspacesForUser(user.id);
   return (
-    <DashboardShell user={null} workspace={null} admin>
+    <DashboardShell
+      user={{ name: user.name, email: user.email }}
+      workspace={workspaces[0] ?? null}
+      workspaces={workspaces}
+      signOutAction={signOutAction}
+      admin
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Badge variant="outline">Route group reserved</Badge>

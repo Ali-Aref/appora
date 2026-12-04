@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-04T15:55:48.147Z",
+  "generatedAt": "2026-12-04T17:09:20.081Z",
   "rendererVersion": "0.1.0",
-  "node": "v24.19.0",
+  "node": "v24.14.0",
   "fonts": [
     {
       "family": "Inter",
@@ -36,7 +36,7 @@
       "width": 1290,
       "height": 2796,
       "file": "phone-0.png",
-      "checksum": "34c4735a9a74cc4d4eb0ef1aa31778e4b976311ae83bab1f6327159e5b616c81"
+      "checksum": "5174700076f414c9771d7d7a44edfdf519da7639c2453b24b29f6172235291bd"
     },
     {
       "fixture": "tablet",
@@ -45,7 +45,7 @@
       "width": 2048,
       "height": 2732,
       "file": "tablet-0.png",
-      "checksum": "8916ed4903eb930f39dc5e7468da17678991a8065baa4b57a3e16497643a31a4"
+      "checksum": "d6df10fa603b12dda69225e9171029ed3664d752f3ec19b1e5cd965befd94138"
     },
     {
       "fixture": "panorama",
@@ -54,7 +54,7 @@
       "width": 1290,
       "height": 2796,
       "file": "panorama-0.png",
-      "checksum": "1f0bc6d541cf00edc2b85ff73e915b4ec18e74e0ff1f5b245519a76026caaedf"
+      "checksum": "22aa7253a9a39285e3b6b2d8f1c5e94492face859f834a5c78ed3184404594d4"
     },
     {
       "fixture": "panorama",
@@ -63,7 +63,7 @@
       "width": 1290,
       "height": 2796,
       "file": "panorama-1.png",
-      "checksum": "710cf04c0ab5b470891286569de7cba428f1f0df42df80a9fcbe0d126a89569f"
+      "checksum": "dca743e4e9fe8d7c393156afd05279b0f6d7315bce2851534958010bb3a811b9"
     },
     {
       "fixture": "rtl",
@@ -72,7 +72,7 @@
       "width": 1290,
       "height": 2796,
       "file": "rtl-0.png",
-      "checksum": "6f6c04e59bafdb8d3c84422bd0839a04d570c8f6941f6aee466ad74fc6832a92"
+      "checksum": "84fd8f701958cdff3d8e2d36a3e8a701d6229487d86d6fb61aa7a50a4e2d2545"
     },
     {
       "fixture": "feature-matrix",
@@ -81,7 +81,7 @@
       "width": 1600,
       "height": 2000,
       "file": "feature-matrix-0.png",
-      "checksum": "52dbeb08d8f4a4ebc22a36eaaa98820689ee59e3e3929bc4bdc7185a91a774f3"
+      "checksum": "40fe4bab1c73e6a7628fc1ea43f78b95c9cf3745588a8080af591c795af58fa6"
     }
   ]
 }

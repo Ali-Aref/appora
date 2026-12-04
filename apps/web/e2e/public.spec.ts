@@ -6,8 +6,8 @@ test.describe('public shell and design system', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Store screenshots that look as good as your app.',
     );
-    await expect(page.getByText('Sprint 01 · renderer proof of concept')).toBeVisible();
-    await expect(page.getByText('No account required for the fixture demo.')).toBeVisible();
+    await expect(page.getByText('Sprint 02 · accounts, projects, uploads and export')).toBeVisible();
+    await expect(page.getByText('Real accounts, private workspaces, validated uploads and autosaved projects are live.')).toBeVisible();
     await expect(page.locator('canvas[data-fixture="phone"][data-rendered="true"]')).toBeVisible({
       timeout: 60_000,
     });
@@ -39,13 +39,13 @@ test.describe('public shell and design system', () => {
     await expect(page.getByText('Render completed')).toBeVisible();
   });
 
-  test('primary navigation reaches the studio and dashboard shell', async ({ page }) => {
+  test('primary navigation reaches the fixture studio and protected sign-in', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Studio demo' }).first().click();
     await expect(page).toHaveURL(/\/studio/);
     await expect(page.locator('canvas[data-studio-canvas="true"]')).toBeVisible();
-    await page.getByRole('link', { name: 'Dashboard' }).first().click();
-    await expect(page).toHaveURL(/\/dashboard/);
-    await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeVisible();
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page.getByRole('heading', { name: 'Sign in to Appora' })).toBeVisible();
   });
 });

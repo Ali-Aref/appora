@@ -1,6 +1,6 @@
 # ADR-0004 — Authentication, storage and server-only boundaries
 
-- Status: Accepted for Sprint 01; implementation starts in Sprint 02
+- Status: Accepted for Sprint 01; implemented in Sprint 02 (see ADR-0005)
 - Date: 2026-12-04
 - Deciders: Appora engineering
 - Supersedes: none
