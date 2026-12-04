@@ -66,20 +66,20 @@ export default function HomePage() {
   return (
     <>
       <section className="relative overflow-hidden border-b border-[var(--border)]">
-        <div className="pointer-events-none absolute inset-0 dot-backdrop opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_78%)]" />
-        <div className="absolute left-1/2 top-0 -z-10 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[var(--accent)]/10 blur-[120px]" />
+        <div className="dot-backdrop pointer-events-none absolute inset-0 opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_78%)]" />
+        <div className="bg-[var(--accent)]/10 absolute left-1/2 top-0 -z-10 h-[560px] w-[900px] -translate-x-1/2 rounded-full blur-[120px]" />
         <div className="relative mx-auto grid w-full max-w-6xl items-center gap-16 px-5 py-20 lg:grid-cols-[1.05fr_0.95fr] lg:py-28">
           <div className="animate-in-up">
             <Badge variant="accent" className="mb-6 gap-1.5 px-3 py-1">
               <Sparkles aria-hidden className="size-3" />
-              Sprint 02 · accounts, projects, uploads and export
+              Sprint 04 · artboard sets, shared layers and panorama
             </Badge>
             <h1 className="max-w-2xl text-balance text-[44px] font-semibold leading-[1.04] tracking-[-0.045em] text-[var(--foreground)] sm:text-[58px]">
               Store screenshots that look as good as your app.
             </h1>
             <p className="mt-6 max-w-xl text-pretty text-[17px] leading-7 text-[var(--muted-foreground)]">
-              Appora is a focused design studio for App Store and Google Play assets. Start from real
-              captures, shape a clear story device by device, then export at exact dimensions.
+              Appora is a focused design studio for App Store and Google Play assets. Start from
+              real captures, shape a clear story device by device, then export at exact dimensions.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Button asChild size="lg">
@@ -93,7 +93,8 @@ export default function HomePage() {
               </Button>
             </div>
             <p className="mt-4 text-xs text-[var(--muted-foreground)]">
-              Real accounts, private workspaces, validated uploads and autosaved projects are live. The fixture studio stays available without an account.
+              Ordered artboard sets, shared backgrounds and panorama exports are live. The fixture
+              studio stays available without an account.
             </p>
 
             <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-[var(--border)] pt-6">
@@ -123,8 +124,8 @@ export default function HomePage() {
           </div>
 
           <div className="animate-in-up-delayed relative mx-auto w-full max-w-[430px]">
-            <div className="absolute -inset-10 -z-10 rounded-[48px] bg-gradient-to-br from-[var(--accent)]/18 via-transparent to-cyan-400/10 blur-2xl" />
-            <div className="relative rounded-[30px] border border-[var(--border)] bg-[var(--surface)]/70 p-3 shadow-[var(--shadow-lg)] backdrop-blur">
+            <div className="from-[var(--accent)]/18 absolute -inset-10 -z-10 rounded-[48px] bg-gradient-to-br via-transparent to-cyan-400/10 blur-2xl" />
+            <div className="bg-[var(--surface)]/70 relative rounded-[30px] border border-[var(--border)] p-3 shadow-[var(--shadow-lg)] backdrop-blur">
               <FixturePreview
                 fixtureId="phone"
                 scale={0.32}
@@ -141,17 +142,21 @@ export default function HomePage() {
                 className="overflow-hidden rounded-xl"
               />
               <div className="flex items-center justify-between px-2 pb-1 pt-2">
-                <span className="text-[10px] font-medium text-[var(--muted-foreground)]">Tablet</span>
+                <span className="text-[10px] font-medium text-[var(--muted-foreground)]">
+                  Tablet
+                </span>
                 <FixtureDimensions fixtureId="tablet" />
               </div>
             </div>
 
-            <div className="absolute -right-4 top-16 hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-2 shadow-[var(--shadow-md)] backdrop-blur sm:block">
+            <div className="bg-[var(--surface)]/95 absolute -right-4 top-16 hidden rounded-xl border border-[var(--border)] px-3 py-2 shadow-[var(--shadow-md)] backdrop-blur sm:block">
               <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--success)]">
                 <Check aria-hidden className="size-3" />
                 Fonts pinned
               </p>
-              <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">No silent fallback</p>
+              <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+                No silent fallback
+              </p>
             </div>
           </div>
         </div>
@@ -182,8 +187,9 @@ export default function HomePage() {
             From a build artifact to a coherent screenshot set.
           </h2>
           <p className="mt-4 text-[15px] leading-7 text-[var(--muted-foreground)]">
-            The editor is being built in vertical slices. This sprint delivers the first real vertical slice:
-            accounts, workspaces, apps, projects, private captures, autosave and a store-sized PNG export.
+            The editor is being built in vertical slices. This sprint delivers the multi-screen
+            editor: ordered artboards, shared layers, panorama slices and ordered ZIP export on top
+            of the persisted project workflow.
           </p>
         </div>
         <div className="mt-12 grid gap-5 md:grid-cols-3">
@@ -195,8 +201,12 @@ export default function HomePage() {
               <span className="font-mono text-[11px] font-medium text-[var(--accent)]">
                 0{index + 1}
               </span>
-              <h3 className="mt-5 text-[15px] font-semibold text-[var(--foreground)]">{step.title}</h3>
-              <p className="mt-2 text-[13px] leading-6 text-[var(--muted-foreground)]">{step.body}</p>
+              <h3 className="mt-5 text-[15px] font-semibold text-[var(--foreground)]">
+                {step.title}
+              </h3>
+              <p className="mt-2 text-[13px] leading-6 text-[var(--muted-foreground)]">
+                {step.body}
+              </p>
               <div className="absolute bottom-0 left-6 right-6 h-px scale-x-0 bg-[var(--accent)] transition-transform duration-300 group-hover:scale-x-100" />
             </article>
           ))}
@@ -223,7 +233,10 @@ export default function HomePage() {
                 'Text wrapping, clipping and explicit overflow warnings',
                 'Panorama layers clipped at exact artboard boundaries',
               ].map((item) => (
-                <li key={item} className="flex gap-2.5 text-[13px] leading-6 text-[var(--muted-foreground)]">
+                <li
+                  key={item}
+                  className="flex gap-2.5 text-[13px] leading-6 text-[var(--muted-foreground)]"
+                >
                   <Check aria-hidden className="mt-1 size-3.5 shrink-0 text-[var(--success)]" />
                   {item}
                 </li>
@@ -320,8 +333,8 @@ export default function HomePage() {
               Try the editor prototype. Then tell us what feels wrong.
             </h2>
             <p className="mt-3 max-w-xl text-[14px] leading-7 text-[var(--muted-foreground)]">
-              Create an account, upload a real capture, edit the starter headline and export a PNG. The
-              fixture studio remains available for renderer inspection without an account.
+              Create an account, upload a real capture, edit the starter headline and export a PNG.
+              The fixture studio remains available for renderer inspection without an account.
             </p>
           </div>
           <Button asChild size="lg">

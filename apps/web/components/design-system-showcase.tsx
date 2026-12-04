@@ -82,7 +82,9 @@ export function DesignSystemShowcase() {
               />
               <div className="px-3 py-2.5">
                 <p className="text-[12px] font-medium text-[var(--foreground)]">{label}</p>
-                <p className="mt-0.5 font-mono text-[10px] text-[var(--muted-foreground)]">{token}</p>
+                <p className="mt-0.5 font-mono text-[10px] text-[var(--muted-foreground)]">
+                  {token}
+                </p>
               </div>
             </div>
           ))}
@@ -99,7 +101,9 @@ export function DesignSystemShowcase() {
             <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
               Display · 36 / 1.1
             </p>
-            <p className="mt-1 text-4xl font-semibold tracking-[-0.04em]">Screenshots, without guesswork.</p>
+            <p className="mt-1 text-4xl font-semibold tracking-[-0.04em]">
+              Screenshots, without guesswork.
+            </p>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
@@ -113,8 +117,8 @@ export function DesignSystemShowcase() {
                 Body · 14 / 1.6
               </p>
               <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
-                Store-ready assets need precise dimensions, predictable wrapping and a quiet interface
-                around them.
+                Store-ready assets need precise dimensions, predictable wrapping and a quiet
+                interface around them.
               </p>
             </div>
             <div dir="rtl">
@@ -227,7 +231,8 @@ export function DesignSystemShowcase() {
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Alert variant="info" title="Fixture workspace">
-              This prototype renders synthetic data only. Real uploads arrive in Sprint 02.
+              This prototype renders synthetic data only. Real uploads and the persisted studio are
+              live.
             </Alert>
             <Alert variant="success" title="Fonts loaded">
               Inter and Noto Sans Arabic were verified before rendering.
@@ -354,7 +359,10 @@ export function DesignSystemShowcase() {
                 ['Fonts loaded', 'Inter · Noto Sans Arabic', true],
                 ['Text overflow', 'Headline 12px over', false],
               ].map(([label, value, ok]) => (
-                <div key={String(label)} className="flex items-center justify-between gap-4 text-sm">
+                <div
+                  key={String(label)}
+                  className="flex items-center justify-between gap-4 text-sm"
+                >
                   <span className="text-[var(--muted-foreground)]">{label}</span>
                   <span className="flex items-center gap-2 text-[var(--foreground)]">
                     {ok ? (
@@ -384,7 +392,7 @@ export function DesignSystemShowcase() {
             </PanelHeader>
             <PanelBody>
               <pre className="overflow-x-auto rounded-md bg-[var(--surface-muted)] p-3 font-mono text-[11px] leading-5 text-[var(--muted-foreground)]">
-{`apple-app-store/
+                {`apple-app-store/
   en-US/
     iphone-large/
       01-dashboard.png
@@ -411,7 +419,7 @@ manifest.json`}
           <Input className="w-44" placeholder="Focus me" />
           <a
             href="#tokens"
-            className="rounded-sm text-sm font-medium text-[var(--accent)] underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)] hover:underline"
+            className="rounded-sm text-sm font-medium text-[var(--accent)] underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
           >
             Skip to tokens
           </a>
@@ -435,7 +443,9 @@ function ShowcaseSection({
   return (
     <section id={id} className="scroll-mt-24">
       <div className="mb-5 max-w-2xl">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-[var(--foreground)]">{title}</h2>
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-[var(--foreground)]">
+          {title}
+        </h2>
         <p className="mt-1.5 text-[13px] leading-6 text-[var(--muted-foreground)]">{description}</p>
       </div>
       {children}

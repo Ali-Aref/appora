@@ -4,6 +4,8 @@ import {
   type Artboard,
   type DesignDocument,
   type Layer,
+  type Paint,
+  createArtboard,
   createId,
   parseDesignDocument,
 } from '@appora/design-document';
@@ -18,6 +20,12 @@ import {
   topLevelSelectedLayers,
   type AlignMode,
 } from './bounds';
+import {
+  captureSlotForArtboard,
+  createCaptureSlotForArtboard,
+  isPanorama,
+  nextArtboardName,
+} from './artboards';
 
 export type StudioSaveState = 'demo' | 'unsaved' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -65,6 +73,7 @@ export type StudioState = {
   selectedLayerId: string | null;
   selectedLayerIds: string[];
   zoom: number | 'fit';
+  viewMode: 'editor' | 'presentation';
   canUndo: boolean;
   canRedo: boolean;
   undoLabel?: string;
@@ -82,6 +91,22 @@ export type StudioState = {
   selectLayer: (layerId: string | null, additive?: boolean) => void;
   selectLayers: (layerIds: string[]) => void;
   setZoom: (zoom: number | 'fit') => void;
+  setViewMode: (viewMode: 'editor' | 'presentation') => void;
+  addArtboard: () => void;
+  duplicateArtboard: (index?: number) => void;
+  duplicateSet: () => void;
+  deleteArtboard: (index?: number) => void;
+  reorderArtboard: (index: number, direction: 'left' | 'right') => void;
+  renameArtboard: (artboardId: string, name: string) => void;
+  setPanorama: (enabled: boolean) => void;
+  addSharedLayer: (layer: Layer, panorama?: boolean) => void;
+  moveLayerToShared: (layerId: string, panorama: boolean) => void;
+  moveLayerToArtboard: (layerId: string) => void;
+  mapArtboardCapture: (artboardId: string, assetId: string) => void;
+  mapAllArtboardCaptures: (assetIds: string[]) => void;
+  applyBulkOpacity: (opacity: number) => void;
+  applyBulkFill: (fill: Paint) => void;
+  applyBulkTextColor: (color: string) => void;
   execute: (command: DesignCommand) => void;
   runCommands: (label: string, commands: DesignCommand[]) => void;
   beginDrag: (label?: string) => void;
@@ -254,6 +279,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
       const selectedLayerIds = cleanSelection(next.document, get().selectedLayerIds);
       set({
         ...next,
+        artboardIndex: Math.min(get().artboardIndex, next.document.artboards.length - 1),
         selectedLayerIds,
         selectedLayerId: selectedLayerIds.at(-1) ?? null,
         saveState: 'unsaved',
@@ -367,6 +393,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
       selectedLayerId: null,
       selectedLayerIds: [],
       zoom: 'fit',
+      viewMode: 'editor',
       canUndo: false,
       canRedo: false,
       undoLabel: undefined,
@@ -390,6 +417,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           ...snapshot(history),
           assets: fixtureAssets(fixtureId),
           artboardIndex: 0,
+          viewMode: 'editor',
           selectedLayerId: null,
           selectedLayerIds: [],
           saveState: 'demo',
@@ -429,6 +457,242 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
 
       selectLayers: (layerIds) => setSelection([...new Set(layerIds)]),
       setZoom: (zoom) => set({ zoom }),
+      setViewMode: (viewMode) => set({ viewMode }),
+
+      addArtboard: () => {
+        const state = get();
+        const current =
+          state.document.artboards[state.artboardIndex] ?? state.document.artboards[0];
+        const artboard = createArtboard({
+          name: nextArtboardName(state.document),
+          width: current?.width,
+          height: current?.height,
+          background: current ? structuredClone(current.background) : undefined,
+        });
+        const slot = createCaptureSlotForArtboard(
+          artboard,
+          captureSlotForArtboard(state.document, current)?.assetIds[0],
+        );
+        const index = Math.min(state.document.artboards.length, state.artboardIndex + 1);
+        const commands: DesignCommand[] = [
+          { type: 'artboard.add', artboard, index },
+          { type: 'captureSlot.add', slot },
+        ];
+        if (isPanorama(state.document)) {
+          commands.push({ type: 'document.panorama.configure', enabled: true });
+        }
+        runCommands('Add artboard', commands);
+        set({
+          artboardIndex: index,
+          selectedLayerId: null,
+          selectedLayerIds: [],
+        });
+      },
+
+      duplicateArtboard: (indexToDuplicate) => {
+        const state = get();
+        const index = indexToDuplicate ?? state.artboardIndex;
+        const source = state.document.artboards[index];
+        if (!source) return;
+        const newArtboardId = createId('ab');
+        const commands: DesignCommand[] = [
+          {
+            type: 'artboard.duplicate',
+            artboardId: source.id,
+            newArtboardId,
+            name: `${source.name} copy`,
+          },
+        ];
+        if (isPanorama(state.document)) {
+          commands.push({ type: 'document.panorama.configure', enabled: true });
+        }
+        runCommands('Duplicate artboard', commands);
+        set({
+          artboardIndex: index + 1,
+          selectedLayerId: null,
+          selectedLayerIds: [],
+        });
+      },
+
+      duplicateSet: () => {
+        const state = get();
+        const originals = state.document.artboards;
+        const commands: DesignCommand[] = [];
+        for (const original of originals) {
+          const copy: Artboard = {
+            ...structuredClone(original),
+            id: createId('ab'),
+            name: `${original.name} copy`.slice(0, 200),
+            layers: original.layers.map((layer) => cloneWithFreshIds(layer)),
+            guides: original.guides.map((guide) => ({ ...guide, id: createId('guide') })),
+          };
+          commands.push({ type: 'artboard.add', artboard: copy });
+          const slot = captureSlotForArtboard(state.document, original);
+          if (slot) {
+            commands.push({
+              type: 'captureSlot.add',
+              slot: {
+                ...structuredClone(slot),
+                id: createId('slot'),
+                artboardId: copy.id,
+                name: `${slot.name} copy`.slice(0, 120),
+              },
+            });
+          }
+        }
+        if (isPanorama(state.document)) {
+          commands.push({ type: 'document.panorama.configure', enabled: true });
+        }
+        runCommands('Duplicate set', commands);
+        set({
+          artboardIndex: originals.length,
+          selectedLayerId: null,
+          selectedLayerIds: [],
+        });
+      },
+
+      deleteArtboard: (indexToDelete) => {
+        const state = get();
+        const index = indexToDelete ?? state.artboardIndex;
+        const artboard = state.document.artboards[index];
+        if (!artboard || state.document.artboards.length <= 1) return;
+        const commands: DesignCommand[] = [{ type: 'artboard.delete', artboardId: artboard.id }];
+        if (isPanorama(state.document)) {
+          commands.push({ type: 'document.panorama.configure', enabled: true });
+        }
+        runCommands('Delete artboard', commands);
+        set({
+          artboardIndex: Math.max(0, Math.min(index, state.document.artboards.length - 2)),
+          selectedLayerId: null,
+          selectedLayerIds: [],
+        });
+      },
+
+      reorderArtboard: (index, direction) => {
+        const state = get();
+        const artboard = state.document.artboards[index];
+        if (!artboard) return;
+        const target = direction === 'left' ? index - 1 : index + 1;
+        if (target < 0 || target >= state.document.artboards.length) return;
+        const commands: DesignCommand[] = [
+          { type: 'artboard.reorder', artboardId: artboard.id, direction },
+        ];
+        if (isPanorama(state.document)) {
+          commands.push({ type: 'document.panorama.configure', enabled: true });
+        }
+        runCommands('Reorder artboard', commands);
+        set({ artboardIndex: target });
+      },
+
+      renameArtboard: (artboardId, name) => {
+        history.execute({ type: 'artboard.rename', artboardId, name });
+        markEdited();
+      },
+
+      setPanorama: (enabled) => {
+        runCommands('Configure panorama', [{ type: 'document.panorama.configure', enabled }]);
+      },
+
+      addSharedLayer: (layer, panorama = false) => {
+        const root = cloneWithFreshIds({ ...layer, panorama });
+        runCommands('Add shared layer', [{ type: 'layer.add', layer: root }]);
+        setSelection([root.id]);
+      },
+
+      moveLayerToShared: (layerId, panorama) => {
+        const state = get();
+        const artboard = state.document.artboards[state.artboardIndex];
+        history.execute({
+          type: 'layer.shared.set',
+          layerId,
+          shared: true,
+          panorama,
+          artboardId: artboard?.id,
+        });
+        markEdited();
+      },
+
+      moveLayerToArtboard: (layerId) => {
+        const state = get();
+        const artboard = state.document.artboards[state.artboardIndex];
+        if (!artboard) return;
+        history.execute({
+          type: 'layer.shared.set',
+          layerId,
+          shared: false,
+          artboardId: artboard.id,
+        });
+        markEdited();
+      },
+
+      mapArtboardCapture: (artboardId, assetId) => {
+        history.execute({ type: 'artboard.capture.set', artboardId, assetId });
+        markEdited();
+      },
+
+      mapAllArtboardCaptures: (assetIds) => {
+        if (assetIds.length === 0) return;
+        const state = get();
+        runCommands(
+          'Map artboard captures',
+          state.document.artboards.map((artboard, index) => ({
+            type: 'artboard.capture.set' as const,
+            artboardId: artboard.id,
+            assetId: assetIds[index % assetIds.length]!,
+          })),
+        );
+      },
+
+      applyBulkOpacity: (opacity) => {
+        const state = get();
+        runCommands(
+          'Change opacity',
+          state.selectedLayerIds.map((layerId) => ({
+            type: 'layer.opacity.set' as const,
+            layerId,
+            opacity,
+          })),
+        );
+      },
+
+      applyBulkFill: (fill) => {
+        const state = get();
+        const commands: DesignCommand[] = [];
+        for (const layerId of state.selectedLayerIds) {
+          const find = (layers: readonly Layer[]): Layer | undefined => {
+            for (const layer of layers) {
+              if (layer.id === layerId) return layer;
+              if (layer.type === 'group') {
+                const child = find(layer.children);
+                if (child) return child;
+              }
+            }
+            return undefined;
+          };
+          const layer =
+            find(state.document.sharedLayers) ??
+            state.document.artboards.flatMap((artboard) => {
+              const match = find(artboard.layers);
+              return match ? [match] : [];
+            })[0];
+          if (layer?.type === 'shape') {
+            commands.push({ type: 'shape.fill.set', layerId, fill });
+          }
+        }
+        runCommands('Change fill', commands);
+      },
+
+      applyBulkTextColor: (color) => {
+        const state = get();
+        runCommands(
+          'Change text color',
+          state.selectedLayerIds.map((layerId) => ({
+            type: 'text.style.set' as const,
+            layerId,
+            patch: { color },
+          })),
+        );
+      },
 
       execute: (command) => {
         history.execute(command);
@@ -500,6 +764,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           saveState: 'saved',
           saveError: null,
           conflictRevision: null,
+          artboardIndex: 0,
           selectedLayerId: null,
           selectedLayerIds: [],
           lastSavedAt: Date.now(),
@@ -513,6 +778,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
         history.reset(parseDesignDocument(document));
         set({
           ...snapshot(history),
+          artboardIndex: 0,
           selectedLayerId: null,
           selectedLayerIds: [],
           saveState: 'unsaved',
@@ -739,6 +1005,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
         editVersion += 1;
         set({
           ...snapshot(history),
+          artboardIndex: 0,
           selectedLayerId: null,
           selectedLayerIds: [],
           saveState: 'unsaved',

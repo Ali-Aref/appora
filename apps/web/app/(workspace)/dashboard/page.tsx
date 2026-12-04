@@ -54,7 +54,7 @@ export default async function DashboardPage({
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="accent">Sprint 02</Badge>
+            <Badge variant="accent">Sprint 04</Badge>
             <span className="text-[11px] text-[var(--muted-foreground)]">
               Signed in as {user.email}
             </span>
@@ -63,8 +63,8 @@ export default async function DashboardPage({
             {workspace.name}
           </h1>
           <p className="mt-2 max-w-2xl text-[13px] leading-6 text-[var(--muted-foreground)]">
-            Real apps, projects, captures and autosaved revisions. Start with a starter layout, replace
-            the sample capture, then export a store-sized PNG.
+            Real apps, projects, captures and autosaved revisions. Start with a starter layout,
+            replace the sample capture, then export a store-sized PNG.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -81,7 +81,12 @@ export default async function DashboardPage({
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
           { label: 'Apps', value: apps.length, icon: AppWindow, href: '/dashboard/apps' },
-          { label: 'Projects', value: projects.length, icon: FolderKanban, href: '/dashboard/projects' },
+          {
+            label: 'Projects',
+            value: projects.length,
+            icon: FolderKanban,
+            href: '/dashboard/projects',
+          },
           { label: 'Captures', value: assets.length, icon: ImageIcon, href: '/dashboard/assets' },
         ].map((stat) => (
           <Link key={stat.label} href={stat.href} className="group">
@@ -96,7 +101,10 @@ export default async function DashboardPage({
                   </p>
                   <p className="text-[11px] text-[var(--muted-foreground)]">{stat.label}</p>
                 </div>
-                <ArrowRight aria-hidden className="ml-auto size-3.5 text-[var(--subtle-foreground)] transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight
+                  aria-hidden
+                  className="ml-auto size-3.5 text-[var(--subtle-foreground)] transition-transform group-hover:translate-x-0.5"
+                />
               </PanelBody>
             </Panel>
           </Link>
@@ -116,7 +124,10 @@ export default async function DashboardPage({
             </div>
             <form className="relative" action="/dashboard">
               <input type="hidden" name="workspace" value={workspace.id} />
-              <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--subtle-foreground)]" />
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--subtle-foreground)]"
+              />
               <input
                 name="q"
                 defaultValue={query}
@@ -150,7 +161,10 @@ export default async function DashboardPage({
             ) : (
               <div className="divide-y divide-[var(--border)]">
                 {recent.map((project) => (
-                  <div key={project.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <div
+                    key={project.id}
+                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                  >
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]">
                       <FolderKanban aria-hidden className="size-4 text-[var(--muted-foreground)]" />
                     </span>
@@ -230,19 +244,24 @@ export default async function DashboardPage({
                       {step.done ? '✓' : index + 1}
                     </span>
                     <div>
-                      <p className="text-[12px] font-medium text-[var(--foreground)]">{step.label}</p>
-                      <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">{step.body}</p>
+                      <p className="text-[12px] font-medium text-[var(--foreground)]">
+                        {step.label}
+                      </p>
+                      <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
+                        {step.body}
+                      </p>
                     </div>
                   </li>
                 ))}
               </ol>
               <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3">
                 <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--foreground)]">
-                  <Upload aria-hidden className="size-3 text-[var(--accent)]" /> Starter capture included
+                  <Upload aria-hidden className="size-3 text-[var(--accent)]" /> Starter capture
+                  included
                 </p>
                 <p className="mt-1 text-[10px] leading-4 text-[var(--muted-foreground)]">
-                  Every new project gets a clearly labelled sample capture so the layout renders before
-                  your first upload. Replace it in the studio.
+                  Every new project gets a clearly labelled sample capture so the layout renders
+                  before your first upload. Replace it in the studio.
                 </p>
               </div>
             </PanelBody>
@@ -267,7 +286,9 @@ export default async function DashboardPage({
                     href={`/dashboard/apps/${app.id}`}
                     className="flex items-center justify-between rounded-md px-2 py-1.5 text-[12px] hover:bg-[var(--surface-muted)]"
                   >
-                    <span className="truncate font-medium text-[var(--foreground)]">{app.name}</span>
+                    <span className="truncate font-medium text-[var(--foreground)]">
+                      {app.name}
+                    </span>
                     <span className="text-[10px] capitalize text-[var(--muted-foreground)]">
                       {app.platform}
                     </span>

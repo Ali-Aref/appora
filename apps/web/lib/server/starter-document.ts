@@ -24,6 +24,7 @@ export function createStarterDocument(input: {
   const height = 2796;
   const deviceWidth = 760;
   const phoneFrameId = 'phone-pro-67';
+  const artboardId = createId('ab');
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -32,15 +33,19 @@ export function createStarterDocument(input: {
     name: input.name,
     artboards: [
       {
-        id: createId('ab'),
+        id: artboardId,
         name: 'Screenshot 1',
         width,
         height,
-        background: linearGradient([0, 0], [1, 1], [
-          { offset: 0, color: '#070B1A' },
-          { offset: 0.55, color: '#101A3D' },
-          { offset: 1, color: '#312E81' },
-        ]),
+        background: linearGradient(
+          [0, 0],
+          [1, 1],
+          [
+            { offset: 0, color: '#070B1A' },
+            { offset: 0.55, color: '#101A3D' },
+            { offset: 1, color: '#312E81' },
+          ],
+        ),
         guides: [],
         layers: [
           makeShape('layer_decor_orb', 'Ambient orb', {
@@ -127,6 +132,7 @@ export function createStarterDocument(input: {
     captureSlots: [
       {
         id: 'slot_dashboard',
+        artboardId,
         name: 'Dashboard',
         description: 'Primary dashboard capture used by the starter phone frame.',
         assetIds: [input.captureAssetId],

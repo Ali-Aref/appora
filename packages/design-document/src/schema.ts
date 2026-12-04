@@ -232,6 +232,9 @@ export const artboardSchema = z.object({
     .object({
       sliceIndex: z.number().int().min(0),
       sliceWidth: z.number().int().positive(),
+      /** Left edge in panorama coordinates. Falls back to
+       * sliceIndex * sliceWidth for older documents. */
+      offset: z.number().min(0).optional(),
     })
     .optional(),
 });
@@ -258,6 +261,9 @@ export type BrandTokens = z.infer<typeof brandTokensSchema>;
 
 export const captureSlotSchema = z.object({
   id: idSchema,
+  /** Artboard this slot belongs to. Older documents omit it; the editor then
+   * infers a slot from the device layer on the current artboard. */
+  artboardId: idSchema.optional(),
   name: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
   /** Asset bindings are deliberately semantic; renderer/worker resolve the

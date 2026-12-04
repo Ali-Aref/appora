@@ -7,6 +7,7 @@ import { Button } from '@appora/ui';
 import { StudioBottombar } from './studio-bottombar';
 import { StudioCanvas } from './studio-canvas';
 import { StudioInspector } from './studio-inspector';
+import { StudioPresentation } from './studio-presentation';
 import { StudioLeftRail } from './studio-left-rail';
 import { StudioTopbar } from './studio-topbar';
 import { useStudio, useStudioStore } from './studio-provider';
@@ -17,6 +18,7 @@ export function StudioWorkspace() {
   const saveState = useStudio((state) => state.saveState);
   const saveError = useStudio((state) => state.saveError);
   const mode = useStudio((state) => state.mode);
+  const viewMode = useStudio((state) => state.viewMode);
   const reloadLatest = useStudio((state) => state.reloadLatest);
   const saveNow = useStudio((state) => state.saveNow);
   const checkDraft = useStudio((state) => state.checkDraft);
@@ -169,29 +171,35 @@ export function StudioWorkspace() {
           )}
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1">
-        <div className="hidden lg:flex">
-          <StudioLeftRail />
-        </div>
-        <main className="relative flex min-w-0 flex-1 flex-col">
-          <div className="bg-[var(--surface)]/90 pointer-events-none absolute left-3 top-3 z-10 hidden items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-1 text-[10px] text-[var(--muted-foreground)] shadow-[var(--shadow-sm)] backdrop-blur xl:flex">
-            <Move aria-hidden className="size-3" />
-            Drag to move · Shift-click multi-select · wheel/Ctrl+wheel zoom · Space+drag pan ·
-            <Type aria-hidden className="size-3" /> double-click text ·{' '}
-            <Laptop aria-hidden className="size-3" /> ⌘Z undo
-          </div>
-          <StudioCanvas onWarnings={onWarnings} />
-          <div className="border-t border-[var(--border)] bg-[var(--surface-muted)] px-4 py-2 lg:hidden">
-            <p className="text-[11px] leading-5 text-[var(--muted-foreground)]">
-              The precise editor is designed for desktop-sized browser windows. Layer and inspector
-              panels are hidden at this width; the canvas and export still work.
-            </p>
-          </div>
+      {viewMode === 'presentation' ? (
+        <main className="min-h-0 flex-1">
+          <StudioPresentation />
         </main>
-        <div className="hidden xl:flex">
-          <StudioInspector warnings={warnings} />
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <div className="hidden lg:flex">
+            <StudioLeftRail />
+          </div>
+          <main className="relative flex min-w-0 flex-1 flex-col">
+            <div className="bg-[var(--surface)]/90 pointer-events-none absolute left-3 top-3 z-10 hidden items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-1 text-[10px] text-[var(--muted-foreground)] shadow-[var(--shadow-sm)] backdrop-blur xl:flex">
+              <Move aria-hidden className="size-3" />
+              Drag to move · Shift-click multi-select · wheel/Ctrl+wheel zoom · Space+drag pan ·{' '}
+              <Type aria-hidden className="size-3" /> double-click text ·{' '}
+              <Laptop aria-hidden className="size-3" /> ⌘Z undo
+            </div>
+            <StudioCanvas onWarnings={onWarnings} />
+            <div className="border-t border-[var(--border)] bg-[var(--surface-muted)] px-4 py-2 lg:hidden">
+              <p className="text-[11px] leading-5 text-[var(--muted-foreground)]">
+                The precise editor is designed for desktop-sized browser windows. Layer and
+                inspector panels are hidden at this width; the canvas and export still work.
+              </p>
+            </div>
+          </main>
+          <div className="hidden xl:flex">
+            <StudioInspector warnings={warnings} />
+          </div>
         </div>
-      </div>
+      )}
       <StudioBottombar warnings={warnings} />
       <span className="sr-only" aria-live="polite">
         {warnings.length > 0 ? `${warnings.length} render warnings` : 'Render clean'}

@@ -104,10 +104,11 @@ export function ellipsePath(
   ctx.ellipse(width / 2, height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
 }
 
-export function panoramaOffset(
-  artboard: { panorama?: { sliceIndex: number; sliceWidth: number } },
-): number {
-  return artboard.panorama ? -artboard.panorama.sliceIndex * artboard.panorama.sliceWidth : 0;
+export function panoramaOffset(artboard: {
+  panorama?: { sliceIndex: number; sliceWidth: number; offset?: number };
+}): number {
+  if (!artboard.panorama) return 0;
+  return -(artboard.panorama.offset ?? artboard.panorama.sliceIndex * artboard.panorama.sliceWidth);
 }
 
 /** Returns the contiguous intersection of two rectangles, or null. */

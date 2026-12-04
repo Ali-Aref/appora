@@ -366,3 +366,68 @@ describe('drawArtboard', () => {
     ]);
   });
 });
+
+describe('panorama slices', () => {
+  function panoramaDocument(): DesignDocument {
+    const shared = makeShape('shared_bg', 'Panorama background', {
+      width: 2580,
+      height: 2000,
+      panorama: true,
+      fill: solid('#1E1B4B'),
+    });
+    return {
+      ...document(),
+      id: 'doc_panorama',
+      artboards: [
+        {
+          ...document().artboards[0]!,
+          id: 'slice_0',
+          name: 'Slice 0',
+          panorama: { sliceIndex: 0, sliceWidth: 1290 },
+          layers: [],
+        },
+        {
+          ...document().artboards[0]!,
+          id: 'slice_1',
+          name: 'Slice 1',
+          panorama: { sliceIndex: 1, sliceWidth: 1290 },
+          layers: [],
+        },
+      ],
+      sharedLayers: [shared],
+    };
+  }
+
+  it('offsets shared panorama layers by exactly one slice width per artboard', () => {
+    const doc = panoramaDocument();
+    const first = new RecordingContext();
+    drawArtboard(first as unknown as CanvasRenderingContext2D, doc, doc.artboards[0]!, {
+      assets: new Map(),
+    });
+    const second = new RecordingContext();
+    drawArtboard(second as unknown as CanvasRenderingContext2D, doc, doc.artboards[1]!, {
+      assets: new Map(),
+    });
+
+    const firstTranslate = first.calls.find((call) => call.name === 'translate');
+    const secondTranslate = second.calls.find((call) => call.name === 'translate');
+    expect(firstTranslate?.args).toEqual([0, 0]);
+    expect(secondTranslate?.args).toEqual([-1290, 0]);
+  });
+
+  it('draws non-panorama shared layers at the same position on every slice', () => {
+    const doc = panoramaDocument();
+    doc.sharedLayers[0]!.panorama = false;
+    doc.sharedLayers[0]!.transform.x = 120;
+    const first = new RecordingContext();
+    drawArtboard(first as unknown as CanvasRenderingContext2D, doc, doc.artboards[0]!, {
+      assets: new Map(),
+    });
+    const second = new RecordingContext();
+    drawArtboard(second as unknown as CanvasRenderingContext2D, doc, doc.artboards[1]!, {
+      assets: new Map(),
+    });
+    expect(first.calls.find((call) => call.name === 'translate')?.args).toEqual([120, 0]);
+    expect(second.calls.find((call) => call.name === 'translate')?.args).toEqual([120, 0]);
+  });
+});

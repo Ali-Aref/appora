@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BrandMark } from '@/components/brand';
+import { createZip, dataUrlToBytes } from '@/lib/studio/zip';
 import { useStudio } from './studio-provider';
 
 const fixtureOptions = ['phone', 'tablet', 'panorama', 'rtl', 'feature-matrix'];
@@ -76,6 +77,59 @@ export function StudioTopbar() {
   const [exporting, setExporting] = useState(false);
   const isProject = Boolean(project && release);
 
+  function safeName(): string {
+    const title = project?.name ?? fixtureId;
+    return title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  }
+
+  async function exportAllArtboards() {
+    setExporting(true);
+    let loaded;
+    try {
+      const urls: Record<string, string> = {};
+      for (const asset of assets) urls[asset.id] = asset.contentUrl;
+      loaded = await loadAssetsFromUrls(urls);
+      const files: { name: string; data: Uint8Array }[] = [];
+      for (let index = 0; index < document.artboards.length; index += 1) {
+        const artboard = document.artboards[index]!;
+        const result = await renderArtboardToDataUrl(document, index, {
+          assets: loaded,
+          scale: 1,
+        });
+        const slug = artboard.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        files.push({
+          name: `${safeName() || 'appora'}-${String(index + 1).padStart(2, '0')}-${slug || 'screen'}-${result.width}x${result.height}.png`,
+          data: dataUrlToBytes(result.dataUrl),
+        });
+      }
+      const blob = createZip(files);
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = window.document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = `${safeName() || 'appora'}-screens-${files.length}.zip`;
+      window.document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      toast.success('All screens exported', {
+        description: `${files.length} PNGs packaged in artboard order`,
+      });
+    } catch (error) {
+      toast.error('Export failed', {
+        description: error instanceof Error ? error.message : 'Unknown renderer error.',
+      });
+    } finally {
+      if (loaded) disposeRenderAssets(loaded);
+      setExporting(false);
+    }
+  }
+
   async function exportPng() {
     setExporting(true);
     let loaded;
@@ -88,10 +142,8 @@ export function StudioTopbar() {
         scale: 1,
       });
       const anchor = window.document.createElement('a');
-      const title = project?.name ?? fixtureId;
-      const safeName = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       anchor.href = result.dataUrl;
-      anchor.download = `${safeName || 'appora'}-${artboardIndex + 1}-${result.width}x${result.height}.png`;
+      anchor.download = `${safeName() || 'appora'}-${String(artboardIndex + 1).padStart(2, '0')}-${result.width}x${result.height}.png`;
       window.document.body.append(anchor);
       anchor.click();
       anchor.remove();
@@ -112,7 +164,12 @@ export function StudioTopbar() {
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3">
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button asChild variant="ghost" size="icon-sm" aria-label={isProject ? 'Back to project' : 'Back to home'}>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-sm"
+            aria-label={isProject ? 'Back to project' : 'Back to home'}
+          >
             <Link href={project ? `/dashboard/projects/${project.id}` : '/'}>
               {project ? <FolderOpen aria-hidden /> : <Home aria-hidden />}
             </Link>
@@ -236,7 +293,9 @@ export function StudioTopbar() {
                     <RotateCcw aria-hidden /> Reload
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Load the latest saved revision and discard local edits</TooltipContent>
+                <TooltipContent>
+                  Load the latest saved revision and discard local edits
+                </TooltipContent>
               </Tooltip>
             ) : null}
           </>
@@ -267,6 +326,10 @@ export function StudioTopbar() {
             <DropdownMenuItem onSelect={() => void exportPng()} disabled={exporting}>
               <Download aria-hidden />
               {exporting ? 'Rendering…' : 'Download PNG (exact size)'}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportAllArtboards()} disabled={exporting}>
+              <Download aria-hidden />
+              {exporting ? 'Rendering…' : `Download all ${document.artboards.length} screens (ZIP)`}
             </DropdownMenuItem>
             {isProject ? (
               <DropdownMenuItem asChild>

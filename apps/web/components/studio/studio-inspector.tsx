@@ -76,11 +76,21 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
   const assets = useStudio((state) => state.assets);
   const alignSelected = useStudio((state) => state.alignSelected);
   const distributeSelected = useStudio((state) => state.distributeSelected);
+  const applyBulkOpacity = useStudio((state) => state.applyBulkOpacity);
+  const applyBulkFill = useStudio((state) => state.applyBulkFill);
+  const applyBulkTextColor = useStudio((state) => state.applyBulkTextColor);
   const renameLayer = useStudio((state) => state.renameLayer);
 
   const artboard = designDocument.artboards[artboardIndex];
   const layer = selectedLayerId ? (findLayer(designDocument, selectedLayerId) ?? null) : null;
   const multi = selectedLayerIds.length > 1;
+  const selectedLayers = selectedLayerIds
+    .map((id) => findLayer(designDocument, id))
+    .filter((item): item is Layer => Boolean(item));
+  const selectedShapes = selectedLayers.filter((item) => item.type === 'shape');
+  const selectedTexts = selectedLayers.filter((item) => item.type === 'text');
+  const firstShape = selectedShapes[0];
+  const firstText = selectedTexts[0];
 
   return (
     <aside className="flex h-full w-[320px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]">
@@ -90,7 +100,7 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
             Inspector
           </p>
           <Badge variant="outline">
-            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 03'}
+            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 04'}
           </Badge>
         </div>
       </div>
@@ -144,6 +154,41 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
                   <AlignVerticalDistributeCenter aria-hidden /> Vertical
                 </Button>
               </div>
+            </div>
+            <div className="space-y-2">
+              <SectionLabel>Bulk style</SectionLabel>
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField
+                  id="bulk-opacity"
+                  label="Opacity %"
+                  value={Math.round((selectedLayers[0]?.opacity ?? 1) * 100)}
+                  min={0}
+                  onChange={(value) => applyBulkOpacity(Math.max(0, Math.min(1, value / 100)))}
+                />
+                {firstText ? (
+                  <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+                    <Field label="Text color" htmlFor="bulk-text-color">
+                      <Input
+                        id="bulk-text-color"
+                        value={firstText.color}
+                        onChange={(event) => applyBulkTextColor(event.target.value)}
+                        className="h-8 font-mono text-[11px]"
+                      />
+                    </Field>
+                    <ColorSwatch
+                      value={firstText.color}
+                      onChange={(color) => applyBulkTextColor(color)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              {firstShape ? (
+                <PaintEditor
+                  label={`Fill ${selectedShapes.length} shape${selectedShapes.length === 1 ? '' : 's'}`}
+                  value={firstShape.fill}
+                  onChange={applyBulkFill}
+                />
+              ) : null}
             </div>
             <div className="space-y-1">
               <SectionLabel>Selection</SectionLabel>

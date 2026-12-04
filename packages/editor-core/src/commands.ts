@@ -1,7 +1,9 @@
 import { produce, type Draft } from 'immer';
 import {
+  artboardPanoramaOffset,
   createId,
   type Artboard,
+  type CaptureSlot,
   type DesignDocument,
   type IconName,
   type ImageLayer,
@@ -59,7 +61,29 @@ export type LayerGroupBox = {
 
 export type DesignCommand =
   | { type: 'document.rename'; name: string }
+  | { type: 'document.panorama.configure'; enabled: boolean }
+  | { type: 'artboard.add'; artboard: Artboard; index?: number }
+  | { type: 'artboard.delete'; artboardId: string }
+  | { type: 'artboard.duplicate'; artboardId: string; newArtboardId: string; name?: string }
+  | { type: 'artboard.rename'; artboardId: string; name: string }
+  | { type: 'artboard.reorder'; artboardId: string; direction: 'left' | 'right' }
+  | {
+      type: 'artboard.panorama.set';
+      artboardId: string;
+      panorama?: { sliceIndex: number; sliceWidth: number };
+    }
+  | { type: 'artboard.capture.set'; artboardId: string; assetId: string }
   | { type: 'artboard.background.set'; artboardId: string; color: string }
+  | { type: 'captureSlot.add'; slot: CaptureSlot }
+  | { type: 'captureSlot.remove'; slotId: string }
+  | {
+      type: 'layer.shared.set';
+      layerId: string;
+      shared: boolean;
+      panorama?: boolean;
+      artboardId?: string;
+    }
+  | { type: 'layer.panorama.set'; layerId: string; panorama: boolean; artboardId?: string }
   | { type: 'text.set'; layerId: string; text: string }
   | { type: 'text.style.set'; layerId: string; patch: TextStylePatch }
   | { type: 'layer.rename.set'; layerId: string; name: string }
@@ -236,6 +260,40 @@ function cloneLayerWithFreshIds(layer: MutableLayer, rootId?: string): Layer {
   return walk(source, true);
 }
 
+function cloneLayerTree(layer: Layer): Layer {
+  const copy: Layer = {
+    ...(JSON.parse(JSON.stringify(layer)) as Layer),
+    id: createId('layer'),
+  };
+  if (copy.type === 'group' && layer.type === 'group') {
+    copy.children = layer.children.map((child) => cloneLayerTree(child));
+  }
+  return copy;
+}
+
+function cloneArtboardWithFreshIds(
+  artboard: MutableArtboard,
+  newArtboardId: string,
+  name?: string,
+): Artboard {
+  return {
+    ...(JSON.parse(JSON.stringify(artboard)) as Artboard),
+    id: newArtboardId,
+    name: (name ?? `${artboard.name} copy`).slice(0, 200),
+    layers: artboard.layers.map((layer) => cloneLayerTree(layer as Layer)),
+    guides: artboard.guides.map((guide) => ({ ...guide, id: createId('guide') })),
+  };
+}
+
+function deviceLayerIds(layers: readonly Layer[]): string[] {
+  const ids: string[] = [];
+  for (const layer of layers) {
+    if (layer.type === 'device') ids.push(layer.deviceId);
+    if (layer.type === 'group') ids.push(...deviceLayerIds(layer.children));
+  }
+  return ids;
+}
+
 export function applyDesignCommand(
   document: DesignDocument,
   command: DesignCommand,
@@ -248,9 +306,212 @@ export function applyDesignCommand(
         draft.name = name;
         return;
       }
+      case 'document.panorama.configure': {
+        let offset = 0;
+        draft.artboards.forEach((artboard, index) => {
+          if (command.enabled) {
+            artboard.panorama = {
+              sliceIndex: index,
+              sliceWidth: artboard.width,
+              offset,
+            };
+            offset += artboard.width;
+          } else {
+            delete artboard.panorama;
+          }
+        });
+        if (!command.enabled) {
+          for (const layer of draft.sharedLayers) layer.panorama = false;
+        }
+        return;
+      }
+      case 'artboard.add': {
+        const index =
+          command.index === undefined
+            ? draft.artboards.length
+            : Math.max(0, Math.min(Math.trunc(command.index), draft.artboards.length));
+        draft.artboards.splice(index, 0, JSON.parse(JSON.stringify(command.artboard)) as Artboard);
+        return;
+      }
+      case 'artboard.delete': {
+        if (draft.artboards.length <= 1) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            'A document must keep at least one artboard.',
+          );
+        }
+        const index = draft.artboards.findIndex((artboard) => artboard.id === command.artboardId);
+        if (index === -1) {
+          throw new EditorCommandError(
+            'ARTBOARD_NOT_FOUND',
+            `Artboard "${command.artboardId}" does not exist.`,
+          );
+        }
+        draft.artboards.splice(index, 1);
+        for (let slotIndex = draft.captureSlots.length - 1; slotIndex >= 0; slotIndex -= 1) {
+          if (draft.captureSlots[slotIndex]?.artboardId === command.artboardId) {
+            draft.captureSlots.splice(slotIndex, 1);
+          }
+        }
+        return;
+      }
+      case 'artboard.duplicate': {
+        const index = draft.artboards.findIndex((artboard) => artboard.id === command.artboardId);
+        if (index === -1) {
+          throw new EditorCommandError(
+            'ARTBOARD_NOT_FOUND',
+            `Artboard "${command.artboardId}" does not exist.`,
+          );
+        }
+        const source = draft.artboards[index]!;
+        const clone = cloneArtboardWithFreshIds(
+          source,
+          command.newArtboardId,
+          command.name ?? `${source.name} copy`,
+        );
+        draft.artboards.splice(index + 1, 0, clone as MutableArtboard);
+        const slots = draft.captureSlots.filter((slot) => slot.artboardId === command.artboardId);
+        for (const slot of slots) {
+          draft.captureSlots.push({
+            ...(JSON.parse(JSON.stringify(slot)) as CaptureSlot),
+            id: createId('slot'),
+            artboardId: command.newArtboardId,
+            name: `${slot.name} copy`.slice(0, 120),
+          });
+        }
+        return;
+      }
+      case 'artboard.rename': {
+        const name = command.name.trim();
+        if (!name) throw new EditorCommandError('INVALID_VALUE', 'Artboard name cannot be empty.');
+        requireArtboard(draft.artboards, command.artboardId).name = name.slice(0, 200);
+        return;
+      }
+      case 'artboard.reorder': {
+        const index = draft.artboards.findIndex((artboard) => artboard.id === command.artboardId);
+        if (index === -1) {
+          throw new EditorCommandError(
+            'ARTBOARD_NOT_FOUND',
+            `Artboard "${command.artboardId}" does not exist.`,
+          );
+        }
+        const target = command.direction === 'left' ? index - 1 : index + 1;
+        if (target < 0 || target >= draft.artboards.length) return;
+        const [artboard] = draft.artboards.splice(index, 1);
+        if (artboard) draft.artboards.splice(target, 0, artboard);
+        return;
+      }
+      case 'artboard.panorama.set': {
+        const artboard = requireArtboard(draft.artboards, command.artboardId);
+        if (command.panorama) artboard.panorama = command.panorama;
+        else delete artboard.panorama;
+        return;
+      }
+      case 'artboard.capture.set': {
+        const artboard = requireArtboard(draft.artboards, command.artboardId);
+        const walk = (layers: MutableLayer[]) => {
+          for (const layer of layers) {
+            if (layer.type === 'device') layer.captureAssetId = command.assetId;
+            if (layer.type === 'group') walk(layer.children as MutableLayer[]);
+          }
+        };
+        walk(artboard.layers as MutableLayer[]);
+        const frameDeviceIds = new Set(deviceLayerIds(artboard.layers as Layer[]));
+        let slot = draft.captureSlots.find((candidate) => candidate.artboardId === artboard.id);
+        if (!slot) {
+          slot = draft.captureSlots.find(
+            (candidate) => candidate.deviceId && frameDeviceIds.has(candidate.deviceId),
+          );
+        }
+        if (slot) {
+          slot.artboardId = artboard.id;
+          slot.assetIds = [command.assetId];
+        } else {
+          draft.captureSlots.push({
+            id: createId('slot'),
+            artboardId: artboard.id,
+            name: artboard.name.slice(0, 120),
+            assetIds: [command.assetId],
+            platform: 'universal',
+          });
+        }
+        return;
+      }
       case 'artboard.background.set': {
         const artboard = requireArtboard(draft.artboards, command.artboardId);
         artboard.background = { type: 'solid', color: command.color };
+        return;
+      }
+      case 'captureSlot.add': {
+        if (draft.captureSlots.some((slot) => slot.id === command.slot.id)) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            `Capture slot "${command.slot.id}" already exists.`,
+          );
+        }
+        draft.captureSlots.push(JSON.parse(JSON.stringify(command.slot)) as CaptureSlot);
+        return;
+      }
+      case 'captureSlot.remove': {
+        const index = draft.captureSlots.findIndex((slot) => slot.id === command.slotId);
+        if (index !== -1) draft.captureSlots.splice(index, 1);
+        return;
+      }
+      case 'layer.shared.set': {
+        const location = findContainer(draft.artboards, draft.sharedLayers, command.layerId);
+        if (!location) {
+          throw new EditorCommandError(
+            'LAYER_NOT_FOUND',
+            `Layer "${command.layerId}" does not exist.`,
+          );
+        }
+        const layer = location.layers[location.index]!;
+        if (command.shared) {
+          if (!location.artboard) {
+            if (command.panorama !== undefined) layer.panorama = command.panorama;
+            return;
+          }
+          const panorama = command.panorama ?? layer.panorama;
+          if (panorama) layer.transform.x += artboardPanoramaOffset(location.artboard);
+          layer.panorama = panorama;
+          location.layers.splice(location.index, 1);
+          draft.sharedLayers.push(layer);
+          return;
+        }
+        if (!location.artboard) {
+          const target = command.artboardId
+            ? requireArtboard(draft.artboards, command.artboardId)
+            : draft.artboards[0]!;
+          if (layer.panorama) layer.transform.x -= artboardPanoramaOffset(target);
+          layer.panorama = false;
+          location.layers.splice(location.index, 1);
+          target.layers.push(layer);
+          return;
+        }
+        layer.panorama = false;
+        return;
+      }
+      case 'layer.panorama.set': {
+        const location = findContainer(draft.artboards, draft.sharedLayers, command.layerId);
+        if (!location) {
+          throw new EditorCommandError(
+            'LAYER_NOT_FOUND',
+            `Layer "${command.layerId}" does not exist.`,
+          );
+        }
+        if (location.artboard) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            'Only set-level shared layers can use panorama coordinates.',
+          );
+        }
+        const layer = location.layers[location.index]!;
+        if (layer.panorama !== command.panorama && command.artboardId) {
+          const artboard = requireArtboard(draft.artboards, command.artboardId);
+          if (command.panorama) layer.transform.x += artboardPanoramaOffset(artboard);
+          else layer.transform.x -= artboardPanoramaOffset(artboard);
+        }
+        layer.panorama = command.panorama;
         return;
       }
       case 'text.set': {
@@ -572,8 +833,32 @@ export function commandLabel(command: DesignCommand): string {
   switch (command.type) {
     case 'document.rename':
       return 'Rename project';
+    case 'document.panorama.configure':
+      return 'Configure panorama';
+    case 'artboard.add':
+      return 'Add artboard';
+    case 'artboard.delete':
+      return 'Delete artboard';
+    case 'artboard.duplicate':
+      return 'Duplicate artboard';
+    case 'artboard.rename':
+      return 'Rename artboard';
+    case 'artboard.reorder':
+      return 'Reorder artboard';
+    case 'artboard.panorama.set':
+      return 'Change panorama slice';
+    case 'artboard.capture.set':
+      return 'Replace capture';
     case 'artboard.background.set':
       return 'Change background';
+    case 'captureSlot.add':
+      return 'Add capture slot';
+    case 'captureSlot.remove':
+      return 'Remove capture slot';
+    case 'layer.shared.set':
+      return 'Change layer scope';
+    case 'layer.panorama.set':
+      return 'Change panorama mode';
     case 'text.set':
       return 'Edit text';
     case 'text.style.set':

@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 03 — the professional single-artboard visual editor**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 04 — multi-artboard sets and panoramic editing**.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -143,16 +143,16 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 03 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
+Sprint 04 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
 
 ---
 
 ## Testing and quality gates
 
-- **Unit:** contracts, database migrations/constraints, design-document schema/migrations, editor commands/history, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type, text wrapping, device geometry, fixture asset mapping, studio store recovery, UI components.
+- **Unit:** contracts, database migrations/constraints, design-document schema/migrations, editor commands/history, artboard and panorama commands, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, ZIP ordering, text wrapping, device geometry, fixture asset mapping, studio store recovery, UI components.
 - **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, artboard switching, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
 Run the manual demo steps in [`docs/sprint-reviews/sprint-03.md`](./docs/sprint-reviews/sprint-03.md).
@@ -161,7 +161,7 @@ Run the manual demo steps in [`docs/sprint-reviews/sprint-03.md`](./docs/sprint-
 
 ## Current scope and limitations
 
-Implemented through Sprint 03:
+Implemented through Sprint 04:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
@@ -172,6 +172,9 @@ Implemented through Sprint 03:
 - Layer tree with add, nested selection, inline rename, reorder, duplicate, delete, lock/hide and group/ungroup.
 - Full typography, shape, image and device inspectors plus a gradient/stop editor.
 - Debounced autosave with local unsaved-draft recovery and conflict-safe reload.
+- Ordered multi-artboard sets with live thumbnails, add/duplicate/duplicate-set/delete/reorder, artboard titles and fit-all presentation mode.
+- Set-level shared layers and shared backgrounds, panorama coordinate space, per-artboard capture slots, batch capture mapping and ordered multi-screen ZIP export.
+- Viewport-culled, debounced artboard thumbnail rendering and per-slice panorama rendering at exact boundaries.
 - Auth.js credentials sign-in/sign-up, JWT sessions and protected dashboard routes.
 - Workspaces, apps, projects, initial releases and immutable design revisions.
 - Private PNG/JPEG uploads with signature/decode validation, thumbnails, metadata stripping and ownership-checked read/delete routes.
@@ -181,8 +184,7 @@ Implemented through Sprint 03:
 
 Deferred deliberately:
 
-- Multi-artboard sets, shared layers and panorama authoring — Sprint 04.
-- Full device variant engine — Sprint 05.
+- Full device frame library, responsive constraints and device variants — Sprint 05.
 - Templates, brand kits, store validation, localized exports and release management/history UI — later sprints.
 - S3-compatible production storage, OIDC identity and production hardening — later sprints.
 - Subscriptions, pricing, billing and payments are excluded from the product.

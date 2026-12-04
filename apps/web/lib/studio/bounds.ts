@@ -1,4 +1,9 @@
-import type { Artboard, DesignDocument, Layer } from '@appora/design-document';
+import {
+  artboardPanoramaOffset,
+  type Artboard,
+  type DesignDocument,
+  type Layer,
+} from '@appora/design-document';
 import { deviceBodyHeight, getDeviceFrame } from '@appora/device-library';
 
 export type LayerBounds = {
@@ -93,10 +98,11 @@ function walkWorld(
   offsetY: number,
   parent: Layer | null,
   visit: (entry: Traversal) => void,
+  panoramaOffset = 0,
 ): void {
   for (const layer of layers) {
     const world: WorldBounds = {
-      x: offsetX + layer.transform.x,
+      x: offsetX + layer.transform.x + (parent === null && layer.panorama ? panoramaOffset : 0),
       y: offsetY + layer.transform.y,
       width: layerBounds(layer).width * layer.transform.scaleX,
       height: layerBounds(layer).height * layer.transform.scaleY,
@@ -115,10 +121,18 @@ export function layerWorldBounds(
   layerId: string,
 ): WorldBounds | null {
   let found: WorldBounds | null = null;
-  walkWorld(document.sharedLayers, 0, 0, null, (entry) => {
-    if (found) return;
-    if (entry.layer.id === layerId) found = entry.world;
-  });
+  const sharedOffset = artboard?.panorama ? -artboardPanoramaOffset(artboard) : 0;
+  walkWorld(
+    document.sharedLayers,
+    0,
+    0,
+    null,
+    (entry) => {
+      if (found) return;
+      if (entry.layer.id === layerId) found = entry.world;
+    },
+    sharedOffset,
+  );
   if (found) return found;
   if (!artboard) return null;
   walkWorld(artboard.layers, 0, 0, null, (entry) => {
@@ -168,11 +182,16 @@ export function hitTest(
 ): Layer | null {
   if (!artboard) return null;
 
-  const inspect = (layers: readonly Layer[], offsetX: number, offsetY: number): Layer | null => {
+  const inspect = (
+    layers: readonly Layer[],
+    offsetX: number,
+    offsetY: number,
+    panoramaOffset = 0,
+  ): Layer | null => {
     for (let index = layers.length - 1; index >= 0; index -= 1) {
       const layer = layers[index]!;
       if (!layer.visible) continue;
-      const worldX = offsetX + layer.transform.x;
+      const worldX = offsetX + layer.transform.x + (layer.panorama ? panoramaOffset : 0);
       const worldY = offsetY + layer.transform.y;
       if (layer.type === 'group') {
         const child = inspect(layer.children, worldX, worldY);
@@ -186,7 +205,10 @@ export function hitTest(
     return null;
   };
 
-  return inspect(artboard.layers, 0, 0);
+  const artboardHit = inspect(artboard.layers, 0, 0);
+  if (artboardHit) return artboardHit;
+  const sharedOffset = artboard.panorama ? -artboardPanoramaOffset(artboard) : 0;
+  return inspect(document.sharedLayers, 0, 0, sharedOffset);
 }
 
 export function rectsIntersect(a: Rect, b: Rect): boolean {
@@ -206,7 +228,8 @@ export function layersInMarquee(
   if (!artboard) return [];
   // Marquee selects top-level layers (groups as a unit). Nested layers remain
   // selectable from the layer tree or by shift-clicking the canvas.
-  return artboard.layers
+  const candidates = [...artboard.layers, ...document.sharedLayers];
+  return candidates
     .filter((layer) => {
       if (!layer.visible) return false;
       const bounds = layerWorldBounds(document, artboard, layer.id);

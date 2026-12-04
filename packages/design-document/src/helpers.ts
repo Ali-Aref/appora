@@ -202,3 +202,48 @@ export function makeText(
     ...props,
   };
 }
+
+export function createArtboard(
+  input: {
+    name?: string;
+    width?: number;
+    height?: number;
+    background?: Artboard['background'];
+    panorama?: Artboard['panorama'];
+  } = {},
+): Artboard {
+  return {
+    id: createId('ab'),
+    name: input.name ?? 'Screenshot',
+    width: input.width ?? 1290,
+    height: input.height ?? 2796,
+    background: input.background ?? solid('#0B1020'),
+    layers: [],
+    guides: [],
+    ...(input.panorama ? { panorama: input.panorama } : {}),
+  };
+}
+
+/** The left edge of an artboard inside the shared panorama coordinate space. */
+export function artboardPanoramaOffset(artboard: Artboard): number {
+  if (!artboard.panorama) return 0;
+  return artboard.panorama.offset ?? artboard.panorama.sliceIndex * artboard.panorama.sliceWidth;
+}
+
+/**
+ * Bounding box of all panorama slices. Non-panorama documents return null so
+ * callers can keep the normal single-artboard coordinate space.
+ */
+export function panoramaSpan(
+  document: DesignDocument,
+): { width: number; height: number; slices: number } | null {
+  const slices = document.artboards.filter((artboard) => artboard.panorama);
+  if (slices.length === 0) return null;
+  let width = 0;
+  let height = 0;
+  for (const artboard of slices) {
+    width = Math.max(width, artboardPanoramaOffset(artboard) + artboard.width);
+    height = Math.max(height, artboard.height);
+  }
+  return { width, height, slices: slices.length };
+}

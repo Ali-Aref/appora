@@ -105,7 +105,7 @@ export function DashboardShell({
                   {workspace?.name ?? 'No workspace yet'}
                 </span>
                 <span className="block text-[10px] capitalize text-[var(--muted-foreground)]">
-                  {workspace ? `${workspace.role} workspace` : 'Sprint 02 connects accounts'}
+                  {workspace ? `${workspace.role} workspace` : 'Workspace ready'}
                 </span>
               </span>
               <ChevronDown aria-hidden className="size-3.5 text-[var(--muted-foreground)]" />
@@ -135,7 +135,10 @@ export function DashboardShell({
         </DropdownMenu>
       </div>
 
-      <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 scrollbar-thin">
+      <nav
+        aria-label="Workspace"
+        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+      >
         <p className="px-2 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--subtle-foreground)]">
           Workspace
         </p>
@@ -239,7 +242,8 @@ export function DashboardShell({
                     type="submit"
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-[var(--foreground)] outline-none hover:bg-[var(--surface-muted)] focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
                   >
-                    <LogOut aria-hidden className="size-4 text-[var(--muted-foreground)]" /> Sign out
+                    <LogOut aria-hidden className="size-4 text-[var(--muted-foreground)]" /> Sign
+                    out
                   </button>
                 </form>
               ) : (
@@ -255,7 +259,7 @@ export function DashboardShell({
             className="flex items-center justify-between rounded-md px-2 py-2 text-[12px] font-medium text-[var(--muted-foreground)] outline-none hover:bg-[var(--surface-muted)] focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
           >
             Sign in to a real workspace
-            <ChevronDown aria-hidden className="-rotate-90 size-3.5" />
+            <ChevronDown aria-hidden className="size-3.5 -rotate-90" />
           </Link>
         )}
       </div>
@@ -268,7 +272,10 @@ export function DashboardShell({
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <div
+            className="absolute inset-0 bg-black/45 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
           <div className="relative z-10">{sidebar}</div>
         </div>
       ) : null}

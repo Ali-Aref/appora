@@ -352,3 +352,198 @@ describe('layer structure commands', () => {
     expect(removed.artboards[0]?.guides).toEqual([]);
   });
 });
+
+describe('multi-artboard commands', () => {
+  function twoBoards(): DesignDocument {
+    const value = document();
+    value.artboards.push({
+      id: 'ab_second',
+      name: 'Second',
+      width: 1290,
+      height: 2796,
+      background: { type: 'solid', color: '#111111' },
+      guides: [],
+      layers: [
+        {
+          id: 'device_second',
+          name: 'Phone',
+          type: 'device',
+          visible: true,
+          locked: false,
+          opacity: 1,
+          panorama: false,
+          transform: { x: 100, y: 200, rotation: 0, scaleX: 1, scaleY: 1 },
+          deviceId: 'phone-pro-67',
+          deviceVersion: 1,
+          captureAssetId: 'capture-old',
+          width: 760,
+          orientation: 'portrait',
+          fit: 'cover',
+          showShadow: true,
+        },
+      ],
+    });
+    value.captureSlots = [
+      {
+        id: 'slot_second',
+        artboardId: 'ab_second',
+        name: 'Second capture',
+        assetIds: ['capture-old'],
+        platform: 'ios',
+      },
+    ];
+    return value;
+  }
+
+  it('adds, renames, reorders and deletes artboards with their capture slots', () => {
+    const added = applyDesignCommand(twoBoards(), {
+      type: 'artboard.add',
+      index: 1,
+      artboard: {
+        id: 'ab_third',
+        name: 'Third',
+        width: 1290,
+        height: 2796,
+        background: { type: 'solid', color: '#000000' },
+        layers: [],
+        guides: [],
+      },
+    });
+    expect(added.artboards.map((artboard) => artboard.id)).toEqual([
+      'ab_test',
+      'ab_third',
+      'ab_second',
+    ]);
+
+    const renamed = applyDesignCommand(added, {
+      type: 'artboard.rename',
+      artboardId: 'ab_third',
+      name: 'Feature',
+    });
+    expect(renamed.artboards[1]?.name).toBe('Feature');
+
+    const reordered = applyDesignCommand(renamed, {
+      type: 'artboard.reorder',
+      artboardId: 'ab_third',
+      direction: 'right',
+    });
+    expect(reordered.artboards.map((artboard) => artboard.id)).toEqual([
+      'ab_test',
+      'ab_second',
+      'ab_third',
+    ]);
+
+    const deleted = applyDesignCommand(reordered, {
+      type: 'artboard.delete',
+      artboardId: 'ab_second',
+    });
+    expect(deleted.artboards.map((artboard) => artboard.id)).toEqual(['ab_test', 'ab_third']);
+    expect(deleted.captureSlots.some((slot) => slot.id === 'slot_second')).toBe(false);
+  });
+
+  it('duplicates an artboard and its slot with fresh layer IDs', () => {
+    const duplicated = applyDesignCommand(twoBoards(), {
+      type: 'artboard.duplicate',
+      artboardId: 'ab_second',
+      newArtboardId: 'ab_copy',
+      name: 'Second copy',
+    });
+    const copy = duplicated.artboards.find((artboard) => artboard.id === 'ab_copy');
+    expect(copy?.name).toBe('Second copy');
+    if (copy) {
+      expect(copy.layers[0]?.id).not.toBe('device_second');
+      expect(duplicated.captureSlots.some((slot) => slot.artboardId === 'ab_copy')).toBe(true);
+    }
+  });
+
+  it('configures and clears panorama slices', () => {
+    const enabled = applyDesignCommand(twoBoards(), {
+      type: 'document.panorama.configure',
+      enabled: true,
+    });
+    expect(enabled.artboards.map((artboard) => artboard.panorama)).toEqual([
+      { sliceIndex: 0, sliceWidth: 1290, offset: 0 },
+      { sliceIndex: 1, sliceWidth: 1290, offset: 1290 },
+    ]);
+    const disabled = applyDesignCommand(enabled, {
+      type: 'document.panorama.configure',
+      enabled: false,
+    });
+    expect(disabled.artboards.every((artboard) => !artboard.panorama)).toBe(true);
+  });
+
+  it('moves a layer to panorama shared coordinates and back without losing its position', () => {
+    const panorama = applyDesignCommand(twoBoards(), {
+      type: 'document.panorama.configure',
+      enabled: true,
+    });
+    const shared = applyDesignCommand(panorama, {
+      type: 'layer.shared.set',
+      layerId: 'device_second',
+      shared: true,
+      panorama: true,
+      artboardId: 'ab_second',
+    });
+    const moved = shared.sharedLayers.find((layer) => layer.id === 'device_second');
+    expect(moved).toMatchObject({
+      panorama: true,
+      transform: expect.objectContaining({ x: 1390 }),
+    });
+    expect(shared.artboards[1]?.layers.some((layer) => layer.id === 'device_second')).toBe(false);
+
+    const back = applyDesignCommand(shared, {
+      type: 'layer.shared.set',
+      layerId: 'device_second',
+      shared: false,
+      artboardId: 'ab_second',
+    });
+    expect(back.artboards[1]?.layers.find((layer) => layer.id === 'device_second')).toMatchObject({
+      panorama: false,
+      transform: expect.objectContaining({ x: 100 }),
+    });
+  });
+
+  it('replaces only one artboard capture', () => {
+    const replaced = applyDesignCommand(twoBoards(), {
+      type: 'artboard.capture.set',
+      artboardId: 'ab_second',
+      assetId: 'capture-new',
+    });
+    expect(replaced.artboards[0]?.layers[0]?.type).toBe('text');
+    expect(
+      replaced.artboards[1]?.layers.find((layer) => layer.id === 'device_second'),
+    ).toMatchObject({ captureAssetId: 'capture-new' });
+    expect(replaced.captureSlots.find((slot) => slot.id === 'slot_second')?.assetIds).toEqual([
+      'capture-new',
+    ]);
+  });
+});
+
+describe('shared style updates', () => {
+  it('changes a shared layer without touching an artboard-specific override', () => {
+    const value = document();
+    value.sharedLayers.push(
+      makeShape('shared_shape', 'Shared card', {
+        width: 200,
+        height: 100,
+        fill: { type: 'solid', color: '#111111' },
+      }),
+    );
+    value.artboards[0]!.layers.push(
+      makeShape('local_shape', 'Local card', {
+        width: 200,
+        height: 100,
+        fill: { type: 'solid', color: '#222222' },
+      }),
+    );
+    const updated = applyDesignCommand(value, {
+      type: 'shape.fill.set',
+      layerId: 'shared_shape',
+      fill: { type: 'solid', color: '#FF00AA' },
+    });
+    expect(updated.sharedLayers[0]).toMatchObject({ fill: { color: '#FF00AA' } });
+    expect(updated.artboards[0]?.layers.find((layer) => layer.id === 'local_shape')).toMatchObject({
+      fill: { color: '#222222' },
+    });
+  });
+});

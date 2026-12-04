@@ -136,3 +136,23 @@ describe('studio bounds', () => {
     expect(distributed.find((entry) => entry.layerId === 'b')?.dy).toBe(-50);
   });
 });
+
+describe('panorama bounds', () => {
+  it('expresses shared panorama layers in the current slice coordinate space', () => {
+    const doc = document();
+    doc.artboards[0]!.panorama = { sliceIndex: 1, sliceWidth: 1000 };
+    doc.sharedLayers.push(
+      makeShape('panorama_band', 'Panorama band', {
+        width: 2000,
+        height: 200,
+        panorama: true,
+        transform: { x: 0, y: 600, rotation: 0, scaleX: 1, scaleY: 1 },
+      }),
+    );
+    expect(layerWorldBounds(doc, doc.artboards[0], 'panorama_band')).toMatchObject({
+      x: -1000,
+      y: 600,
+    });
+    expect(hitTest(doc, doc.artboards[0], 100, 650)?.id).toBe('panorama_band');
+  });
+});

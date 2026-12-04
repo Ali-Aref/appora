@@ -36,7 +36,7 @@ export default async function SignInPage({
         <PanelBody className="space-y-5">
           <AuthForm mode="sign-in" callbackUrl={safeCallback(params.callbackUrl)} />
           <Alert variant="info" title="Development credentials">
-            Email and password are the local identity provider for Sprint 02. Account recovery is
+            Email and password are the local development identity provider. Account recovery is
             delegated to the managed OIDC provider when one is configured; no fake reset flow is
             shown here.
           </Alert>
@@ -44,7 +44,10 @@ export default async function SignInPage({
       </Panel>
 
       <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-[11px] text-[var(--muted-foreground)]">
-        <Link href="/studio" className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline">
+        <Link
+          href="/studio"
+          className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+        >
           <FlaskConical aria-hidden className="size-3" /> Renderer demo
         </Link>
         <span aria-hidden>·</span>

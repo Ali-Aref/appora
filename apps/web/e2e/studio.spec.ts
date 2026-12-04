@@ -184,3 +184,90 @@ test.describe('sprint 03 editor', () => {
     await expect(guide).toHaveCount(0);
   });
 });
+
+test.describe('sprint 04 artboard sets', () => {
+  test('builds a six-screen set, maps one capture and duplicates a screen', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+
+    for (let index = 0; index < 5; index += 1) {
+      await page.getByRole('button', { name: 'Add artboard', exact: true }).click();
+    }
+    const artboards = page.getByRole('button', { name: /^Artboard \d+:/ });
+    await expect(artboards).toHaveCount(6);
+
+    await page.getByRole('button', { name: 'Assets' }).click();
+    const captures = page.getByLabel(/^Capture for /);
+    await expect(captures).toHaveCount(6);
+    const firstValue = await captures.nth(0).inputValue();
+    await captures.nth(1).selectOption('decor-orb-2048');
+    await expect(captures.nth(0)).toHaveValue(firstValue);
+
+    await page.getByRole('button', { name: 'Layers' }).click();
+    await page.getByRole('button', { name: /^Artboard 2:/ }).click();
+    await page.getByRole('button', { name: 'Duplicate artboard' }).click();
+    await expect(artboards).toHaveCount(7);
+    await page.getByRole('button', { name: 'Move artboard left' }).click();
+    await expect(artboards).toHaveCount(7);
+  });
+
+  test('configures panorama shared layers and fit-all presentation mode', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+
+    await page.getByRole('button', { name: 'Panorama', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Panorama', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: 'Add artboard', exact: true }).click();
+    await page.getByRole('button', { name: 'Add artboard', exact: true }).click();
+    await page.getByRole('button', { name: 'Add shared background' }).click();
+    await expect(page.getByRole('button', { name: 'Set background', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Presentation mode' }).click();
+    await expect(page.getByText('Panorama', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(3);
+    await page.getByRole('button', { name: 'Exit presentation' }).click();
+    await expect(page.getByRole('button', { name: 'Presentation mode' })).toBeVisible();
+  });
+
+  test('exports every artboard as an ordered ZIP', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+    await page.getByRole('button', { name: 'Add artboard', exact: true }).click();
+
+    await page.getByRole('button', { name: /Export/ }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: /Download all 2 screens/ }).click();
+    const download = await downloadPromise;
+    const path = await download.path();
+    expect(path).toBeTruthy();
+    const bytes = new Uint8Array(await (await import('node:fs/promises')).readFile(path!));
+    const view = new DataView(bytes.buffer);
+    const decoder = new TextDecoder();
+    const names: string[] = [];
+    let offset = 0;
+    while (offset + 30 <= bytes.length && view.getUint32(offset, true) === 0x04034b50) {
+      const nameLength = view.getUint16(offset + 26, true);
+      const size = view.getUint32(offset + 18, true);
+      names.push(decoder.decode(bytes.slice(offset + 30, offset + 30 + nameLength)));
+      offset += 30 + nameLength + size;
+    }
+    expect(names).toHaveLength(2);
+    expect(names[0]).toMatch(/-01-/);
+    expect(names[1]).toMatch(/-02-/);
+  });
+});

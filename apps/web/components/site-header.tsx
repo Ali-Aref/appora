@@ -27,7 +27,7 @@ export function SiteHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border)]/80 bg-[var(--background)]/85 backdrop-blur-xl">
+    <header className="border-[var(--border)]/80 bg-[var(--background)]/85 sticky top-0 z-40 border-b backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-5">
         <Link href="/" aria-label="Appora home" className="shrink-0">
           <BrandWordmark />
@@ -59,7 +59,7 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1.5">
           <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
             <Sparkles aria-hidden className="size-3 text-[var(--accent)]" />
-            Sprint 02 vertical slice
+            Sprint 04 artboard sets
           </span>
           <ThemeToggle />
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

@@ -424,20 +424,20 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S04-01 — Add multiple ordered artboards, thumbnails, add/duplicate/remove/reorder operations, artboard titles and selection navigation.
-- [ ] S04-02 — Implement independent versus set-level shared layers, shared backgrounds and bulk style changes.
-- [ ] S04-03 — Define panoramic coordinate space, artboard boundaries, layer ownership and clipping semantics; implement objects crossing artboard boundaries.
-- [ ] S04-04 — Render panorama slices independently at exact boundaries, using tiled/region rendering where needed to avoid oversized canvases.
-- [ ] S04-05 — Add per-artboard capture slots, batch import mapping, duplicate sets and presentation/fit-all mode.
-- [ ] S04-06 — Improve multi-artboard rendering performance with viewport culling or equivalent optimizations and thumbnail regeneration.
+- [x] S04-01 — Add multiple ordered artboards, thumbnails, add/duplicate/remove/reorder operations, artboard titles and selection navigation.
+- [x] S04-02 — Implement independent versus set-level shared layers, shared backgrounds and bulk style changes.
+- [x] S04-03 — Define panoramic coordinate space, artboard boundaries, layer ownership and clipping semantics; implement objects crossing artboard boundaries.
+- [x] S04-04 — Render panorama slices independently at exact boundaries, using tiled/region rendering where needed to avoid oversized canvases.
+- [x] S04-05 — Add per-artboard capture slots, batch import mapping, duplicate sets and presentation/fit-all mode.
+- [x] S04-06 — Improve multi-artboard rendering performance with viewport culling or equivalent optimizations and thumbnail regeneration.
 
 #### Acceptance tests
 
-- [ ] Create and reorder a six-screen set, duplicate an artboard and replace its capture without changing neighboring artboards.
-- [ ] A shared background or decorative element spans at least three artboards and remains continuous across adjacent exported edges within the agreed pixel tolerance.
-- [ ] Changing a shared style updates intended artboards; an individual override remains intact.
-- [ ] Undo/redo and autosave work across artboard creation, reordering and shared-layer modifications.
-- [ ] Exported files appear in the visible artboard order, with no gaps, off-by-one clipping or extra transparent margins.
+- [x] Create and reorder a six-screen set, duplicate an artboard and replace its capture without changing neighboring artboards.
+- [x] A shared background or decorative element spans at least three artboards and remains continuous across adjacent exported edges within the agreed pixel tolerance.
+- [x] Changing a shared style updates intended artboards; an individual override remains intact.
+- [x] Undo/redo and autosave work across artboard creation, reordering and shared-layer modifications.
+- [x] Exported files appear in the visible artboard order, with no gaps, off-by-one clipping or extra transparent margins.
 
 **Sprint demo:** Design a five-screen panoramic sequence, move a device across two boundaries, export each image and place the outputs side by side to verify continuity.
 

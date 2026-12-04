@@ -22,12 +22,14 @@ export function AssetUploader({
   onUploaded,
   compact = false,
   label = 'Upload capture',
+  multiple = false,
 }: {
   workspaceId: string;
   projectId?: string;
   onUploaded?: (asset: UploadedAsset) => void;
   compact?: boolean;
   label?: string;
+  multiple?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -72,8 +74,15 @@ export function AssetUploader({
   }
 
   function handleFiles(files: FileList | null) {
-    const file = files?.[0];
-    if (file) void upload(file);
+    const list = files ? [...files] : [];
+    if (list.length === 0) return;
+    if (multiple) {
+      void (async () => {
+        for (const file of list) await upload(file);
+      })();
+      return;
+    }
+    void upload(list[0]!);
   }
 
   return (
@@ -99,6 +108,7 @@ export function AssetUploader({
           ref={inputRef}
           type="file"
           accept="image/png,image/jpeg"
+          multiple={multiple}
           className="sr-only"
           aria-label={label}
           onChange={(event) => {
@@ -106,11 +116,21 @@ export function AssetUploader({
             event.target.value = '';
           }}
         />
-        <ImageUp aria-hidden className={cn('mx-auto text-[var(--subtle-foreground)]', compact ? 'size-4' : 'size-5')} />
-        <p className={cn('mt-2 font-medium text-[var(--foreground)]', compact ? 'text-[11px]' : 'text-[12px]')}>
+        <ImageUp
+          aria-hidden
+          className={cn('mx-auto text-[var(--subtle-foreground)]', compact ? 'size-4' : 'size-5')}
+        />
+        <p
+          className={cn(
+            'mt-2 font-medium text-[var(--foreground)]',
+            compact ? 'text-[11px]' : 'text-[12px]',
+          )}
+        >
           {busy ? 'Validating and storing…' : label}
         </p>
-        <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">PNG or JPEG · up to 20MB</p>
+        <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+          {multiple ? 'Select one or more PNG/JPEG files' : 'PNG or JPEG'} · up to 20MB
+        </p>
         <Button
           type="button"
           size="sm"
