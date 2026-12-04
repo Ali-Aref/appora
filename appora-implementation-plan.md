@@ -123,7 +123,9 @@ The stack below is a recommendation, not an already approved requirement. Lock e
 | Delivery | Docker, CI, staging deployment, production CDN/TLS, structured logging; Next.js app and worker deployed as separate processes |
 | Product delivery | One website served to modern browsers; no Electron, Tauri, native shell, installer, auto-updater or browser extension |
 
-The product is one Next.js fullstack application plus one background worker deployment. All HTTP endpoints, application logic, authorization and persistence live in the Next.js app; the worker exists only because BullMQ consumers and headless Chromium must run outside request/response lifetimes and cannot rely on serverless execution limits. The worker has no public HTTP API and shares the same `packages/database`, `packages/renderer` and `packages/contracts` code. Avoid microservices until there is an observed operational need. Do not serialize Konva objects as the durable project format; use an engine-independent document schema.
+**Tooling rule — pnpm only:** This repository uses **pnpm** exclusively. Do not use `npm`, `npx` (except where a tool is explicitly documented as a one-off external command), `yarn`, or any other package manager for installing dependencies, adding packages, running workspace scripts or generating lockfiles. Commit `pnpm-lock.yaml`, keep the `packageManager` field pinned, and run workspace scripts through `pnpm` or `pnpm --filter <workspace> <script>`. CI must use pnpm with a frozen lockfile.
+
+The product is one Next.js fullstack application plus one background worker deployment. All HTTP endpoints, application logic, authorization and persistence live within the Next.js app; the worker exists only because BullMQ consumers and headless Chromium must run outside request/response lifetimes and cannot rely on serverless execution limits. The worker has no public HTTP API and shares the same `packages/database`, `packages/renderer` and `packages/contracts` code. Avoid microservices until there is an observed operational need. Do not serialize Konva objects as the durable project format; use an engine-independent document schema.
 
 Deployment constraint: use the Node.js runtime for routes that touch the database, object storage, sessions or the queue. Do not attempt long exports, image processing or Chromium rendering inside a Route Handler or Server Action; validate, persist a snapshot and enqueue a job instead. If the Next.js app is hosted on a serverless platform, the worker must still run on a long-lived container or worker service.
 
@@ -1007,6 +1009,7 @@ The following are proposed measurable goals, not existing benchmarks. Define a r
 - No native desktop client, Electron/Tauri wrapper, installer, auto-updater or browser extension is required or permitted for v1.0; all deliverables ship as a website.
 - No real-time collaborative editing, full Figma interoperability, automatic app submission, video production or commercial marketplace is required for v1.0.
 - No subscriptions, pricing, payment, billing or monetization features are included anywhere in this roadmap.
+- pnpm is the only supported package manager. npm, yarn and mixed lockfiles are not permitted.
 - This plan is derived from the previous product research and architecture recommendations; no competitor editors, live store accounts or implementation have been tested as part of creating this file.
 
 ---
@@ -1027,6 +1030,7 @@ Before making changes:
    choose an incompatible stack or modify the agreed scope.
 
 During implementation:
+- Use pnpm exclusively for installs, workspace scripts and lockfiles. Never run npm or yarn commands.
 - Follow the established design system and product UX principles.
 - Build functional end-to-end features, not mocked UI or fake API success responses.
 - Reuse the shared design document, renderer, validation and authorization layers.

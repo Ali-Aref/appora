@@ -1,0 +1,37 @@
+{
+  "name": "@appora/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "render": "tsx src/cli.ts render",
+    "queue:fixture": "tsx src/cli.ts enqueue",
+    "goldens": "tsx src/cli.ts goldens",
+    "benchmark": "tsx src/cli.ts benchmark",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@appora/design-document": "workspace:*",
+    "@appora/device-library": "workspace:*",
+    "@appora/renderer": "workspace:*",
+    "@appora/test-fixtures": "workspace:*",
+    "bullmq": "^6.7.12",
+    "esbuild": "^0.25.10",
+    "ioredis": "^6.1.1",
+    "playwright": "^1.65.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/pngjs": "^6.0.5",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

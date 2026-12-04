@@ -1,0 +1,94 @@
+{
+  "generatedAt": "2026-12-04T16:04:06.642Z",
+  "rendererVersion": "0.1.0",
+  "node": "v24.19.0",
+  "machine": {
+    "platform": "linux",
+    "release": "6.18.66-1-lts",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-1365U",
+    "cpuCount": 12,
+    "totalMemoryBytes": 33253400576
+  },
+  "reference": {
+    "browser": "Playwright Chromium (headless, bundled)",
+    "deviceScaleFactor": 1,
+    "concurrency": 1,
+    "note": "Single render per fixture after one cold-start render. renderMs measures document draw + PNG encode; totalMs includes page setup and validation."
+  },
+  "coldStartMs": 540.1,
+  "coldRenderMs": 93.4,
+  "results": [
+    {
+      "fixture": "phone",
+      "artboardIndex": 0,
+      "width": 1290,
+      "height": 2796,
+      "renderMs": 101.6,
+      "totalMs": 380.8,
+      "pngBytes": 2108465,
+      "jsHeapUsedBytes": 10600000,
+      "nodeRssBytes": 315740160,
+      "warnings": 0
+    },
+    {
+      "fixture": "tablet",
+      "artboardIndex": 0,
+      "width": 2048,
+      "height": 2732,
+      "renderMs": 172.4,
+      "totalMs": 441.7,
+      "pngBytes": 3651013,
+      "jsHeapUsedBytes": 10000000,
+      "nodeRssBytes": 385335296,
+      "warnings": 0
+    },
+    {
+      "fixture": "panorama",
+      "artboardIndex": 0,
+      "width": 1290,
+      "height": 2796,
+      "renderMs": 84,
+      "totalMs": 400.4,
+      "pngBytes": 3205602,
+      "jsHeapUsedBytes": 11900000,
+      "nodeRssBytes": 348422144,
+      "warnings": 0
+    },
+    {
+      "fixture": "panorama",
+      "artboardIndex": 1,
+      "width": 1290,
+      "height": 2796,
+      "renderMs": 114.2,
+      "totalMs": 386.9,
+      "pngBytes": 2471625,
+      "jsHeapUsedBytes": 11200000,
+      "nodeRssBytes": 360058880,
+      "warnings": 0
+    },
+    {
+      "fixture": "feature-matrix",
+      "artboardIndex": 0,
+      "width": 1600,
+      "height": 2000,
+      "renderMs": 73.1,
+      "totalMs": 344.7,
+      "pngBytes": 1127764,
+      "jsHeapUsedBytes": 10000000,
+      "nodeRssBytes": 359174144,
+      "warnings": 2
+    },
+    {
+      "fixture": "benchmark",
+      "artboardIndex": 0,
+      "width": 4096,
+      "height": 4096,
+      "renderMs": 430,
+      "totalMs": 1121.4,
+      "pngBytes": 10784291,
+      "jsHeapUsedBytes": 20500000,
+      "nodeRssBytes": 573550592,
+      "warnings": 0
+    }
+  ]
+}

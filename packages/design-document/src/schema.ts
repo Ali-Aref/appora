@@ -1,0 +1,280 @@
+import { z } from 'zod';
+
+/**
+ * Bump this when the persisted document shape changes. Every bump requires a
+ * migration in migrations.ts and a fixture that proves older documents still
+ * open. Do not serialize editor framework state (Konva nodes, DOM refs) here.
+ */
+export const SCHEMA_VERSION = 1;
+
+export const idSchema = z
+  .string()
+  .min(1, 'IDs must not be empty')
+  .max(128, 'IDs must be 128 characters or fewer')
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/, 'IDs may only contain letters, numbers, dot, colon, dash and underscore');
+
+const hexColor = z
+  .string()
+  .regex(/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, 'Expected a hex color');
+
+export const colorSchema = z.union([
+  hexColor,
+  z
+    .string()
+    .regex(/^rgba?\(\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/, 'Expected an rgb()/rgba() color'),
+]);
+
+const gradientStopSchema = z.object({
+  offset: z.number().min(0).max(1),
+  color: colorSchema,
+});
+
+export const paintSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('solid'),
+    color: colorSchema,
+  }),
+  z.object({
+    type: z.literal('linear-gradient'),
+    /** Normalised coordinates within the layer bounds. */
+    from: z.tuple([z.number(), z.number()]),
+    to: z.tuple([z.number(), z.number()]),
+    stops: z.array(gradientStopSchema).min(2),
+  }),
+  z.object({
+    type: z.literal('radial-gradient'),
+    /** Normalised centre and radius within the layer bounds. */
+    center: z.tuple([z.number(), z.number()]),
+    radius: z.number().positive(),
+    stops: z.array(gradientStopSchema).min(2),
+  }),
+]);
+
+export type Paint = z.infer<typeof paintSchema>;
+
+export const transformSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  rotation: z.number().default(0),
+  scaleX: z.number().positive().default(1),
+  scaleY: z.number().positive().default(1),
+});
+
+export type Transform = z.infer<typeof transformSchema>;
+
+const layerBaseSchema = z.object({
+  id: idSchema,
+  name: z.string().min(1).max(200),
+  visible: z.boolean().default(true),
+  locked: z.boolean().default(false),
+  opacity: z.number().min(0).max(1).default(1),
+  transform: transformSchema,
+  /** When true, this layer is expressed in panorama coordinates and is drawn
+   * once per artboard with a slice offset. Only valid on shared layers. */
+  panorama: z.boolean().default(false),
+});
+
+export const shapeLayerSchema = layerBaseSchema.extend({
+  type: z.literal('shape'),
+  shape: z.enum(['rect', 'ellipse']),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  fill: paintSchema,
+  radius: z.number().min(0).default(0),
+  stroke: z
+    .object({
+      color: colorSchema,
+      width: z.number().positive(),
+    })
+    .optional(),
+  shadow: z
+    .object({
+      color: colorSchema,
+      blur: z.number().min(0),
+      offsetX: z.number().default(0),
+      offsetY: z.number().default(0),
+    })
+    .optional(),
+});
+
+export const textLayerSchema = layerBaseSchema.extend({
+  type: z.literal('text'),
+  text: z.string(),
+  /** Optional stable string ID for localization binding (Sprint 08). */
+  stringId: idSchema.optional(),
+  fontFamily: z.string().min(1),
+  fontWeight: z.number().int().min(100).max(900),
+  fontSize: z.number().positive(),
+  lineHeight: z.number().positive().default(1.2),
+  letterSpacing: z.number().default(0),
+  color: colorSchema,
+  align: z.enum(['left', 'center', 'right', 'start', 'end']).default('start'),
+  direction: z.enum(['ltr', 'rtl', 'auto']).default('auto'),
+  width: z.number().positive(),
+  height: z.number().positive().optional(),
+  maxLines: z.number().int().positive().optional(),
+  overflow: z.enum(['clip', 'visible']).default('visible'),
+  backgroundColor: colorSchema.optional(),
+  padding: z.number().min(0).default(0),
+});
+
+export const imageFitSchema = z.enum(['cover', 'contain', 'fill']);
+
+export const imageLayerSchema = layerBaseSchema.extend({
+  type: z.literal('image'),
+  assetId: idSchema,
+  width: z.number().positive(),
+  height: z.number().positive(),
+  fit: imageFitSchema.default('cover'),
+  /** Normalised crop window within the source image. */
+  crop: z
+    .object({
+      x: z.number().min(0).max(1),
+      y: z.number().min(0).max(1),
+      width: z.number().positive().max(1),
+      height: z.number().positive().max(1),
+    })
+    .optional(),
+  radius: z.number().min(0).default(0),
+  mask: z.enum(['none', 'rounded', 'circle']).default('none'),
+});
+
+export const deviceLayerSchema = layerBaseSchema.extend({
+  type: z.literal('device'),
+  deviceId: idSchema,
+  deviceVersion: z.number().int().positive(),
+  captureAssetId: idSchema,
+  /** Rendered frame width in artboard pixels. */
+  width: z.number().positive(),
+  orientation: z.enum(['portrait', 'landscape']).default('portrait'),
+  fit: imageFitSchema.default('cover'),
+  frameColor: z.string().min(1).optional(),
+  showShadow: z.boolean().default(true),
+});
+
+export type GroupLayer = z.infer<typeof layerBaseSchema> & {
+  type: 'group';
+  width: number;
+  height: number;
+  clip: boolean;
+  children: Layer[];
+};
+
+export const groupLayerSchema = layerBaseSchema.extend({
+  type: z.literal('group'),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  clip: z.boolean().default(false),
+  children: z.lazy(() => z.array(layerSchema)).default([]),
+});
+
+export const layerSchema: z.ZodType<Layer, z.ZodTypeDef, unknown> = z.lazy(() =>
+  z.union([shapeLayerSchema, textLayerSchema, imageLayerSchema, deviceLayerSchema, groupLayerSchema]),
+);
+
+export type ShapeLayer = z.infer<typeof shapeLayerSchema>;
+export type TextLayer = z.infer<typeof textLayerSchema>;
+export type ImageLayer = z.infer<typeof imageLayerSchema>;
+export type DeviceLayer = z.infer<typeof deviceLayerSchema>;
+export type Layer = ShapeLayer | TextLayer | ImageLayer | DeviceLayer | GroupLayer;
+
+export const artboardSchema = z.object({
+  id: idSchema,
+  name: z.string().min(1).max(200),
+  width: z.number().int().positive().max(16384),
+  height: z.number().int().positive().max(16384),
+  background: paintSchema,
+  layers: z.array(layerSchema).default([]),
+  /** Panorama slices share one coordinate space. sliceIndex * sliceWidth is
+   * subtracted when drawing shared panorama layers into this artboard. */
+  panorama: z
+    .object({
+      sliceIndex: z.number().int().min(0),
+      sliceWidth: z.number().int().positive(),
+    })
+    .optional(),
+});
+
+export type Artboard = z.infer<typeof artboardSchema>;
+
+export const brandTokensSchema = z.object({
+  colors: z.record(z.string(), colorSchema).default({}),
+  typography: z
+    .record(
+      z.string(),
+      z.object({
+        family: z.string().min(1),
+        weight: z.number().int().min(100).max(900),
+        size: z.number().positive(),
+        lineHeight: z.number().positive().default(1.2),
+      }),
+    )
+    .default({}),
+  radius: z.record(z.string(), z.number().min(0)).default({}),
+});
+
+export type BrandTokens = z.infer<typeof brandTokensSchema>;
+
+export const captureSlotSchema = z.object({
+  id: idSchema,
+  name: z.string().min(1).max(120),
+  description: z.string().max(500).optional(),
+  /** Asset bindings are deliberately semantic; renderer/worker resolve the
+   * authorised bytes for this asset ID. */
+  assetIds: z.array(idSchema).default([]),
+  platform: z.enum(['ios', 'android', 'universal']).default('universal'),
+  deviceId: idSchema.optional(),
+  locale: z.string().min(2).max(35).optional(),
+});
+
+export type CaptureSlot = z.infer<typeof captureSlotSchema>;
+
+export const localizedStringSchema = z.object({
+  id: idSchema,
+  value: z.string(),
+  locale: z.string().min(2).max(35),
+  direction: z.enum(['ltr', 'rtl']).default('ltr'),
+});
+
+export type LocalizedString = z.infer<typeof localizedStringSchema>;
+
+export const variantOverrideSchema = z.object({
+  id: idSchema,
+  deviceId: idSchema.optional(),
+  locale: z.string().min(2).max(35).optional(),
+  artboardId: idSchema.optional(),
+  /** Explicit layer patches, documented and resolved in a fixed order. */
+  layerPatches: z
+    .array(
+      z.object({
+        layerId: idSchema,
+        patch: z.record(z.string(), z.unknown()),
+      }),
+    )
+    .default([]),
+});
+
+export type VariantOverride = z.infer<typeof variantOverrideSchema>;
+
+export const designDocumentSchema = z.object({
+  schemaVersion: z.number().int().positive(),
+  id: idSchema,
+  revision: z.number().int().min(0),
+  name: z.string().min(1).max(200),
+  artboards: z.array(artboardSchema).min(1),
+  sharedLayers: z.array(layerSchema).default([]),
+  tokens: brandTokensSchema.default({}),
+  captureSlots: z.array(captureSlotSchema).default([]),
+  strings: z.array(localizedStringSchema).default([]),
+  variants: z.array(variantOverrideSchema).default([]),
+  metadata: z
+    .object({
+      createdAt: z.string().datetime().optional(),
+      updatedAt: z.string().datetime().optional(),
+      description: z.string().max(2000).optional(),
+      fixture: z.boolean().default(false),
+    })
+    .default({ fixture: false }),
+});
+
+export type DesignDocument = z.infer<typeof designDocumentSchema>;

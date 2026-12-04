@@ -1,0 +1,87 @@
+{
+  "generatedAt": "2026-12-04T15:55:48.147Z",
+  "rendererVersion": "0.1.0",
+  "node": "v24.19.0",
+  "fonts": [
+    {
+      "family": "Inter",
+      "weight": "100 900",
+      "file": "inter-latin-wght-normal.woff2",
+      "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62"
+    },
+    {
+      "family": "Noto Sans Arabic",
+      "weight": "400",
+      "file": "noto-sans-arabic-400.woff2",
+      "sha256": "4e2ca0745c908761dc5c5db951662873887c59366fa1a5693ad22c0864abf1bd"
+    },
+    {
+      "family": "Noto Sans Arabic",
+      "weight": "600",
+      "file": "noto-sans-arabic-600.woff2",
+      "sha256": "52a2cd4b0ff37ac84ef9af585af2eca0a300d49ea4934cf023827de54fdc354f"
+    },
+    {
+      "family": "Noto Sans Arabic",
+      "weight": "700",
+      "file": "noto-sans-arabic-700.woff2",
+      "sha256": "d2bf5ac762d07f769e4e644a1f919649317cb5b62e20ab9ae02918862627b723"
+    }
+  ],
+  "images": [
+    {
+      "fixture": "phone",
+      "artboardIndex": 0,
+      "artboardName": "iPhone 6.7\"",
+      "width": 1290,
+      "height": 2796,
+      "file": "phone-0.png",
+      "checksum": "34c4735a9a74cc4d4eb0ef1aa31778e4b976311ae83bab1f6327159e5b616c81"
+    },
+    {
+      "fixture": "tablet",
+      "artboardIndex": 0,
+      "artboardName": "iPad 12.9\"",
+      "width": 2048,
+      "height": 2732,
+      "file": "tablet-0.png",
+      "checksum": "8916ed4903eb930f39dc5e7468da17678991a8065baa4b57a3e16497643a31a4"
+    },
+    {
+      "fixture": "panorama",
+      "artboardIndex": 0,
+      "artboardName": "Panorama slice 1",
+      "width": 1290,
+      "height": 2796,
+      "file": "panorama-0.png",
+      "checksum": "1f0bc6d541cf00edc2b85ff73e915b4ec18e74e0ff1f5b245519a76026caaedf"
+    },
+    {
+      "fixture": "panorama",
+      "artboardIndex": 1,
+      "artboardName": "Panorama slice 2",
+      "width": 1290,
+      "height": 2796,
+      "file": "panorama-1.png",
+      "checksum": "710cf04c0ab5b470891286569de7cba428f1f0df42df80a9fcbe0d126a89569f"
+    },
+    {
+      "fixture": "rtl",
+      "artboardIndex": 0,
+      "artboardName": "RTL 6.7\"",
+      "width": 1290,
+      "height": 2796,
+      "file": "rtl-0.png",
+      "checksum": "6f6c04e59bafdb8d3c84422bd0839a04d570c8f6941f6aee466ad74fc6832a92"
+    },
+    {
+      "fixture": "feature-matrix",
+      "artboardIndex": 0,
+      "artboardName": "Feature matrix",
+      "width": 1600,
+      "height": 2000,
+      "file": "feature-matrix-0.png",
+      "checksum": "52dbeb08d8f4a4ebc22a36eaaa98820689ee59e3e3929bc4bdc7185a91a774f3"
+    }
+  ]
+}

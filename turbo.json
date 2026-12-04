@@ -1,0 +1,45 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "stream",
+  "globalEnv": [
+    "NODE_ENV",
+    "CI",
+    "APP_URL",
+    "AUTH_SECRET",
+    "DATABASE_URL",
+    "REDIS_URL",
+    "APPORA_DATA_DIR",
+    "APPORA_CHROMIUM_EXECUTABLE",
+    "APPORA_FONT_DIR",
+    "APPORA_OUTPUT_DIR",
+    "APPORA_RENDER_CONCURRENCY",
+    "APPORA_RENDER_TIMEOUT_MS"
+  ],
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"]
+    },
+    "test:e2e": {
+      "cache": false,
+      "outputs": ["test-results/**", "playwright-report/**"]
+    },
+    "generate": {
+      "cache": false
+    }
+  }
+}

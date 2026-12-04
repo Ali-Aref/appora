@@ -1,0 +1,44 @@
+{
+  "name": "appora",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Appora — browser-based App Store and Google Play screenshot design studio",
+  "packageManager": "pnpm@12.24.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "dev:web": "pnpm --filter @appora/web dev",
+    "dev:worker": "pnpm --filter @appora/worker dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "pnpm --filter @appora/web test:e2e",
+    "test:worker": "pnpm --filter @appora/worker test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "fonts:setup": "node scripts/setup-fonts.mjs",
+    "fixtures:assets": "pnpm --filter @appora/test-fixtures generate",
+    "fixtures:goldens": "pnpm --filter @appora/worker goldens",
+    "benchmark:renderer": "pnpm --filter @appora/worker benchmark",
+    "deps:up": "docker compose -f infra/docker-compose.yml up -d",
+    "deps:down": "docker compose -f infra/docker-compose.yml down",
+    "deps:logs": "docker compose -f infra/docker-compose.yml logs -f",
+    "prepare": "pnpm fonts:setup && pnpm fixtures:assets"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/noto-sans-arabic": "^5.3.0",
+    "@types/node": "^24.10.0",
+    "eslint": "^9.39.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "turbo": "^2.11.13",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
