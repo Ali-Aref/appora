@@ -143,8 +143,200 @@ function applyLayerTransform(
   ctx.translate(-centerX, -centerY);
 }
 
+function addStarPath(ctx: CanvasRenderingContext2D, sx: number, sy: number, radius: number): void {
+  const spikes = 5;
+  const inner = radius * 0.45;
+  for (let index = 0; index < spikes * 2; index += 1) {
+    const angle = (Math.PI / spikes) * index - Math.PI / 2;
+    const pointRadius = index % 2 === 0 ? radius : inner;
+    const x = sx + Math.cos(angle) * pointRadius;
+    const y = sy + Math.sin(angle) * pointRadius;
+    if (index === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Small, dependency-free icon set. Coordinates use a 24x24 viewBox so icons
+ * scale crisply into any layer bounds on both browser and worker renderers.
+ */
+function drawIconPath(
+  ctx: CanvasRenderingContext2D,
+  icon: string,
+  width: number,
+  height: number,
+): void {
+  const scale = Math.min(width, height) / 24;
+  const ox = (width - 24 * scale) / 2;
+  const oy = (height - 24 * scale) / 2;
+  const x = (value: number) => ox + value * scale;
+  const y = (value: number) => oy + value * scale;
+  ctx.beginPath();
+  switch (icon) {
+    case 'star': {
+      const spikes = 5;
+      const cx = x(12);
+      const cy = y(12);
+      const outer = 10 * scale;
+      const inner = outer * 0.45;
+      for (let index = 0; index < spikes * 2; index += 1) {
+        const angle = (Math.PI / spikes) * index - Math.PI / 2;
+        const radius = index % 2 === 0 ? outer : inner;
+        const px = cx + Math.cos(angle) * radius;
+        const py = cy + Math.sin(angle) * radius;
+        if (index === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      break;
+    }
+    case 'heart':
+      ctx.moveTo(x(12), y(21));
+      ctx.bezierCurveTo(x(4), y(15), x(1.5), y(10), x(3), y(6));
+      ctx.bezierCurveTo(x(4.5), y(2), x(9), y(2), x(12), y(6));
+      ctx.bezierCurveTo(x(15), y(2), x(19.5), y(2), x(21), y(6));
+      ctx.bezierCurveTo(x(22.5), y(10), x(20), y(15), x(12), y(21));
+      ctx.closePath();
+      break;
+    case 'bolt':
+      ctx.moveTo(x(13), y(2));
+      ctx.lineTo(x(4), y(14));
+      ctx.lineTo(x(11), y(14));
+      ctx.lineTo(x(9), y(22));
+      ctx.lineTo(x(20), y(9));
+      ctx.lineTo(x(13), y(9));
+      ctx.closePath();
+      break;
+    case 'check':
+      ctx.moveTo(x(4), y(13));
+      ctx.lineTo(x(9.5), y(18.5));
+      ctx.lineTo(x(20), y(6));
+      ctx.closePath();
+      break;
+    case 'play':
+      ctx.moveTo(x(7), y(4));
+      ctx.lineTo(x(20), y(12));
+      ctx.lineTo(x(7), y(20));
+      ctx.closePath();
+      break;
+    case 'arrow-right':
+      ctx.moveTo(x(3), y(12));
+      ctx.lineTo(x(21), y(12));
+      ctx.lineTo(x(15), y(6));
+      ctx.closePath();
+      ctx.moveTo(x(21), y(12));
+      ctx.lineTo(x(15), y(18));
+      ctx.closePath();
+      break;
+    case 'sparkles':
+      addStarPath(ctx, x(12), y(9), 7 * scale);
+      addStarPath(ctx, x(19), y(19), 4 * scale);
+      break;
+    case 'shield':
+      ctx.moveTo(x(12), y(2));
+      ctx.lineTo(x(21), y(6));
+      ctx.lineTo(x(21), y(12));
+      ctx.bezierCurveTo(x(21), y(18), x(16), y(21), x(12), y(22));
+      ctx.bezierCurveTo(x(8), y(21), x(3), y(18), x(3), y(12));
+      ctx.lineTo(x(3), y(6));
+      ctx.closePath();
+      break;
+    case 'rocket':
+      ctx.moveTo(x(12), y(2));
+      ctx.bezierCurveTo(x(17), y(4), x(19), y(9), x(18), y(15));
+      ctx.lineTo(x(12), y(22));
+      ctx.lineTo(x(6), y(15));
+      ctx.bezierCurveTo(x(5), y(9), x(7), y(4), x(12), y(2));
+      ctx.closePath();
+      break;
+    case 'plus':
+      ctx.moveTo(x(9), y(3));
+      ctx.lineTo(x(15), y(3));
+      ctx.lineTo(x(15), y(9));
+      ctx.lineTo(x(21), y(9));
+      ctx.lineTo(x(21), y(15));
+      ctx.lineTo(x(15), y(15));
+      ctx.lineTo(x(15), y(21));
+      ctx.lineTo(x(9), y(21));
+      ctx.lineTo(x(9), y(15));
+      ctx.lineTo(x(3), y(15));
+      ctx.lineTo(x(3), y(9));
+      ctx.lineTo(x(9), y(9));
+      ctx.closePath();
+      break;
+    case 'circle':
+      ctx.arc(x(12), y(12), 9 * scale, 0, Math.PI * 2);
+      break;
+    case 'square':
+    default:
+      roundedRectPath(ctx, x(3), y(3), 18 * scale, 18 * scale, 3 * scale);
+      break;
+  }
+}
+
+function drawLineOrArrow(ctx: CanvasRenderingContext2D, layer: ShapeLayer): void {
+  const color = layer.stroke?.color ?? (layer.fill.type === 'solid' ? layer.fill.color : '#FFFFFF');
+  const width = layer.stroke?.width ?? Math.max(2, layer.height / 2);
+  const midY = layer.height / 2;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (layer.shadow) {
+    ctx.shadowColor = layer.shadow.color;
+    ctx.shadowBlur = layer.shadow.blur;
+    ctx.shadowOffsetX = layer.shadow.offsetX;
+    ctx.shadowOffsetY = layer.shadow.offsetY;
+  }
+  if (layer.shape === 'arrow') {
+    const head = Math.max(width * 4, Math.min(layer.width * 0.4, layer.height * 2));
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    ctx.lineTo(Math.max(0, layer.width - head * 0.55), midY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(layer.width, midY);
+    ctx.lineTo(layer.width - head, midY - head * 0.55);
+    ctx.lineTo(layer.width - head, midY + head * 0.55);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    ctx.lineTo(layer.width, midY);
+    ctx.stroke();
+  }
+  ctx.shadowColor = 'transparent';
+}
+
 function drawShape(ctx: CanvasRenderingContext2D, layer: ShapeLayer): void {
   ctx.save();
+  if (layer.shape === 'line' || layer.shape === 'arrow') {
+    drawLineOrArrow(ctx, layer);
+    ctx.restore();
+    return;
+  }
+  if (layer.shape === 'icon') {
+    if (layer.shadow) {
+      ctx.shadowColor = layer.shadow.color;
+      ctx.shadowBlur = layer.shadow.blur;
+      ctx.shadowOffsetX = layer.shadow.offsetX;
+      ctx.shadowOffsetY = layer.shadow.offsetY;
+    }
+    drawIconPath(ctx, layer.icon ?? 'star', layer.width, layer.height);
+    ctx.fillStyle = resolvePaint(ctx, layer.fill, layer.width, layer.height);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    if (layer.stroke) {
+      ctx.lineWidth = layer.stroke.width;
+      ctx.strokeStyle = layer.stroke.color;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   if (layer.shape === 'ellipse') {
     ellipsePath(ctx, layer.width, layer.height);
   } else {
@@ -240,7 +432,8 @@ function drawText(
   }
 
   ctx.beginPath();
-  const clipHeight = layer.overflow === 'clip' ? (layer.height ?? blockHeight + padding * 2) : undefined;
+  const clipHeight =
+    layer.overflow === 'clip' ? (layer.height ?? blockHeight + padding * 2) : undefined;
   if (clipHeight !== undefined) {
     ctx.rect(0, 0, layer.width, clipHeight);
     ctx.clip();
@@ -282,25 +475,11 @@ function drawImageLayer(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   const fit = fitImage(asset.width, asset.height, layer.width, layer.height, layer.fit, layer.crop);
-  ctx.drawImage(
-    asset.source,
-    fit.sx,
-    fit.sy,
-    fit.sw,
-    fit.sh,
-    fit.dx,
-    fit.dy,
-    fit.dw,
-    fit.dh,
-  );
+  ctx.drawImage(asset.source, fit.sx, fit.sy, fit.sw, fit.sh, fit.dx, fit.dy, fit.dw, fit.dh);
   ctx.restore();
 }
 
-function drawDevice(
-  ctx: CanvasRenderingContext2D,
-  layer: DeviceLayer,
-  assets: RenderAssets,
-): void {
+function drawDevice(ctx: CanvasRenderingContext2D, layer: DeviceLayer, assets: RenderAssets): void {
   const frame = getDeviceFrame(layer.deviceId, layer.deviceVersion);
   if (!frame) {
     throw new RenderError(
@@ -381,7 +560,12 @@ function drawDevice(
   );
 
   // Subtle glass reflection, clipped to the screen.
-  const reflection = ctx.createLinearGradient(screenX, screenY, screenX + screenW, screenY + screenH);
+  const reflection = ctx.createLinearGradient(
+    screenX,
+    screenY,
+    screenX + screenW,
+    screenY + screenH,
+  );
   reflection.addColorStop(0, 'rgba(255,255,255,0.10)');
   reflection.addColorStop(0.35, 'rgba(255,255,255,0.02)');
   reflection.addColorStop(1, 'rgba(255,255,255,0)');
@@ -480,7 +664,11 @@ function drawLayer(
       try {
         drawImageLayer(ctx, layer, assets);
       } catch (error) {
-        if (missingAsset === 'warn' && error instanceof RenderError && error.code === 'ASSET_MISSING') {
+        if (
+          missingAsset === 'warn' &&
+          error instanceof RenderError &&
+          error.code === 'ASSET_MISSING'
+        ) {
           warnings.push({ code: 'MISSING_ASSET', layerId: layer.id, message: error.message });
           ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
           ctx.fillRect(0, 0, layer.width, layer.height);
@@ -497,7 +685,11 @@ function drawLayer(
       try {
         drawDevice(ctx, layer, assets);
       } catch (error) {
-        if (missingAsset === 'warn' && error instanceof RenderError && error.code === 'ASSET_MISSING') {
+        if (
+          missingAsset === 'warn' &&
+          error instanceof RenderError &&
+          error.code === 'ASSET_MISSING'
+        ) {
           warnings.push({ code: 'MISSING_ASSET', layerId: layer.id, message: error.message });
           ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
           ctx.fillRect(0, 0, size.width, size.height);

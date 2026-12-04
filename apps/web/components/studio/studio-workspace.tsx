@@ -1,15 +1,15 @@
 'use client';
 
 import type { RenderWarning } from '@appora/renderer';
-import { AlertTriangle, Laptop, Move, RotateCcw, Type } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { AlertTriangle, History, Laptop, Move, RotateCcw, Type } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@appora/ui';
 import { StudioBottombar } from './studio-bottombar';
 import { StudioCanvas } from './studio-canvas';
 import { StudioInspector } from './studio-inspector';
 import { StudioLeftRail } from './studio-left-rail';
 import { StudioTopbar } from './studio-topbar';
-import { useStudio } from './studio-provider';
+import { useStudio, useStudioStore } from './studio-provider';
 
 export function StudioWorkspace() {
   const [warnings, setWarnings] = useState<RenderWarning[]>([]);
@@ -19,14 +19,142 @@ export function StudioWorkspace() {
   const mode = useStudio((state) => state.mode);
   const reloadLatest = useStudio((state) => state.reloadLatest);
   const saveNow = useStudio((state) => state.saveNow);
+  const checkDraft = useStudio((state) => state.checkDraft);
+  const draftAvailable = useStudio((state) => state.draftAvailable);
+  const draftSavedAt = useStudio((state) => state.draftSavedAt);
+  const restoreDraft = useStudio((state) => state.restoreDraft);
+  const discardDraft = useStudio((state) => state.discardDraft);
+  const store = useStudioStore();
+
+  useEffect(() => {
+    checkDraft();
+  }, [checkDraft]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const state = store.getState();
+      const mod = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) state.redo();
+        else state.undo();
+        return;
+      }
+      if (mod && key === 'y') {
+        event.preventDefault();
+        state.redo();
+        return;
+      }
+      if (mod && key === 'd') {
+        event.preventDefault();
+        state.duplicateSelected();
+        return;
+      }
+      if (mod && key === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) state.ungroupSelected();
+        else state.groupSelected();
+        return;
+      }
+      if (mod && key === 'c') {
+        event.preventDefault();
+        state.copySelected();
+        return;
+      }
+      if (mod && key === 'v') {
+        event.preventDefault();
+        state.pasteClipboard();
+        return;
+      }
+      if (mod && key === 'a') {
+        event.preventDefault();
+        const artboard = state.document.artboards[state.artboardIndex];
+        if (artboard) state.selectLayers(artboard.layers.map((layer) => layer.id));
+        return;
+      }
+      if (key === 'delete' || key === 'backspace') {
+        if (state.selectedLayerIds.length === 0) return;
+        event.preventDefault();
+        state.deleteSelected();
+        return;
+      }
+      if (key === 'escape') {
+        state.selectLayers([]);
+        return;
+      }
+      if (key === '+' || key === '=') {
+        event.preventDefault();
+        state.setZoom(Math.min(4, (typeof state.zoom === 'number' ? state.zoom : 1) * 1.2));
+        return;
+      }
+      if (key === '-') {
+        event.preventDefault();
+        state.setZoom(Math.max(0.05, (typeof state.zoom === 'number' ? state.zoom : 1) / 1.2));
+        return;
+      }
+      if (key === '0') {
+        event.preventDefault();
+        state.setZoom('fit');
+        return;
+      }
+      if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+        if (state.selectedLayerIds.length === 0) return;
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
+        const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
+        state.runCommands(
+          'Nudge layer',
+          state.selectedLayerIds.map((layerId) => ({
+            type: 'layer.translate' as const,
+            layerId,
+            dx,
+            dy,
+          })),
+        );
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [store]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--editor-chrome)] text-[var(--foreground)]">
       <StudioTopbar />
+      {draftAvailable ? (
+        <div
+          role="status"
+          className="border-[var(--accent)]/25 flex flex-wrap items-center gap-2 border-b bg-[var(--accent-soft)] px-3 py-2 text-[11px] text-[var(--accent-soft-foreground)]"
+        >
+          <History aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            Unsaved local changes were recovered
+            {draftSavedAt ? ` from ${new Date(draftSavedAt).toLocaleString()}` : ''}. Restore them
+            or discard the local draft.
+          </span>
+          <Button variant="secondary" size="sm" onClick={restoreDraft}>
+            Restore draft
+          </Button>
+          <Button variant="ghost" size="sm" onClick={discardDraft}>
+            Discard
+          </Button>
+        </div>
+      ) : null}
       {mode === 'project' && (saveState === 'error' || saveState === 'conflict') && saveError ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-2 border-b border-[var(--danger)]/20 bg-[var(--danger-soft)] px-3 py-2 text-[11px] text-[var(--danger)]"
+          className="border-[var(--danger)]/20 flex flex-wrap items-center gap-2 border-b bg-[var(--danger-soft)] px-3 py-2 text-[11px] text-[var(--danger)]"
         >
           <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">{saveError}</span>
@@ -46,10 +174,11 @@ export function StudioWorkspace() {
           <StudioLeftRail />
         </div>
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <div className="pointer-events-none absolute left-3 top-3 z-10 hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 px-2.5 py-1 text-[10px] text-[var(--muted-foreground)] shadow-[var(--shadow-sm)] backdrop-blur xl:flex">
+          <div className="bg-[var(--surface)]/90 pointer-events-none absolute left-3 top-3 z-10 hidden items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-1 text-[10px] text-[var(--muted-foreground)] shadow-[var(--shadow-sm)] backdrop-blur xl:flex">
             <Move aria-hidden className="size-3" />
-            Drag a layer to move · <Type aria-hidden className="size-3" /> edit text in the inspector ·
-            <Laptop aria-hidden className="size-3" /> desktop viewport
+            Drag to move · Shift-click multi-select · wheel/Ctrl+wheel zoom · Space+drag pan ·
+            <Type aria-hidden className="size-3" /> double-click text ·{' '}
+            <Laptop aria-hidden className="size-3" /> ⌘Z undo
           </div>
           <StudioCanvas onWarnings={onWarnings} />
           <div className="border-t border-[var(--border)] bg-[var(--surface-muted)] px-4 py-2 lg:hidden">

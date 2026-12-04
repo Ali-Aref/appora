@@ -392,23 +392,23 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S03-01 — Implement canvas pan/zoom, fit to view, selection handles, drag, resize, rotate, multi-select and pointer/keyboard interactions.
-- [ ] S03-02 — Implement layer tree: add, rename, reorder, duplicate, group/ungroup, lock/hide, delete and nested selection.
-- [ ] S03-03 — Implement text editing and typography inspector: family, weight, size, line height, letter spacing, color, alignment and bounded wrapping.
-- [ ] S03-04 — Implement shapes, lines, arrows, icons, solid/linear/radial gradients, opacity, border and basic shadows.
-- [ ] S03-05 — Implement images: crop, fit/fill, rotate, replace, masks and opacity; sanitize user-uploaded SVG or rasterize through a safe pipeline.
-- [ ] S03-06 — Add rulers, alignment/distribution, snapping, guides, shortcuts, copy/paste and context menus.
-- [ ] S03-07 — Implement command-based undo/redo, transaction grouping for continuous dragging, autosave debouncing and unsaved recovery.
-- [ ] S03-08 — Add rendering tests for every supported layer type and transform combination; optimize preview thumbnails and avoid large main-thread blocking operations.
+- [x] S03-01 — Implement canvas pan/zoom, fit to view, selection handles, drag, resize, rotate, multi-select and pointer/keyboard interactions.
+- [x] S03-02 — Implement layer tree: add, rename, reorder, duplicate, group/ungroup, lock/hide, delete and nested selection.
+- [x] S03-03 — Implement text editing and typography inspector: family, weight, size, line height, letter spacing, color, alignment and bounded wrapping.
+- [x] S03-04 — Implement shapes, lines, arrows, icons, solid/linear/radial gradients, opacity, border and basic shadows.
+- [x] S03-05 — Implement images: crop, fit/fill, rotate, replace, masks and opacity; sanitize user-uploaded SVG or rasterize through a safe pipeline.
+- [x] S03-06 — Add rulers, alignment/distribution, snapping, guides, shortcuts, copy/paste and context menus.
+- [x] S03-07 — Implement command-based undo/redo, transaction grouping for continuous dragging, autosave debouncing and unsaved recovery.
+- [x] S03-08 — Add rendering tests for every supported layer type and transform combination; optimize preview thumbnails and avoid large main-thread blocking operations.
 
 #### Acceptance tests
 
-- [ ] Create a complete screenshot from blank canvas with text, shape, device/capture and decorative images without modifying code.
-- [ ] Keyboard and pointer operations work; a locked layer cannot be moved; hidden layers do not appear in export.
-- [ ] Undo/redo correctly restores add/delete/reorder/transform/group changes; one drag gesture is one undo transaction.
-- [ ] The property inspector, layer tree and canvas selection remain consistent.
-- [ ] Replacing a capture preserves intended frame geometry, crop policy and unrelated styling.
-- [ ] The exported output matches the stored design within the established visual-diff tolerance, including gradients, masks and custom font fixtures.
+- [x] Create a complete screenshot from blank canvas with text, shape, device/capture and decorative images without modifying code.
+- [x] Keyboard and pointer operations work; a locked layer cannot be moved; hidden layers do not appear in export.
+- [x] Undo/redo correctly restores add/delete/reorder/transform/group changes; one drag gesture is one undo transaction.
+- [x] The property inspector, layer tree and canvas selection remain consistent.
+- [x] Replacing a capture preserves intended frame geometry, crop policy and unrelated styling.
+- [x] The exported output matches the stored design within the established visual-diff tolerance, including gradients, masks and custom font fixtures.
 
 **Sprint demo:** Recreate one polished app marketing image from scratch, edit layers, align elements, undo changes and export.
 

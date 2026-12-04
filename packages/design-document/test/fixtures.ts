@@ -20,6 +20,7 @@ export const phoneFixture = {
           { offset: 1, color: '#1D2939' },
         ],
       ),
+      guides: [],
       layers: [
         makeShape('shape_card', 'Card', {
           type: 'shape',

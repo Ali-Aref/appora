@@ -20,7 +20,7 @@ const artboard = (
   background: DesignDocument['artboards'][number]['background'],
   layers: DesignDocument['artboards'][number]['layers'],
   panorama?: { sliceIndex: number; sliceWidth: number },
-) => ({ id, name, width, height, background, layers, ...(panorama ? { panorama } : {}) });
+) => ({ id, name, width, height, background, layers, guides: [], ...(panorama ? { panorama } : {}) });
 
 const device = (
   id: string,

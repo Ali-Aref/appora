@@ -76,3 +76,111 @@ test.describe('studio prototype', () => {
     await expect(page.getByText('1290 × 2796').first()).toBeVisible();
   });
 });
+
+test.describe('sprint 03 editor', () => {
+  test('adds layers, groups a multi-selection and undoes the group', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+
+    await page.getByRole('button', { name: 'Add layer', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Text', exact: true }).click();
+    await expect(page.getByLabel('Content')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add layer', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Rectangle', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Text', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Rectangle', exact: true })
+      .click({ modifiers: ['Shift'] });
+    await page.getByRole('button', { name: 'Group selected layers' }).click();
+    await expect(page.getByRole('button', { name: 'Group', exact: true })).toBeVisible();
+
+    await page.keyboard.press('Control+z');
+    await expect(page.getByRole('button', { name: 'Group', exact: true })).toHaveCount(0);
+  });
+
+  test('renames, duplicates and deletes a layer from the layer tree', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+
+    await page.getByRole('button', { name: 'Actions for Headline' }).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    const input = page.getByLabel('Rename layer');
+    await input.fill('Hero headline');
+    await input.press('Enter');
+    await expect(page.getByRole('button', { name: 'Hero headline', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Actions for Hero headline' }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Hero headline copy', exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Actions for Hero headline copy' }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(page.getByRole('button', { name: 'Hero headline copy', exact: true })).toHaveCount(
+      0,
+    );
+  });
+
+  test('resizes and rotates a selected layer with handles', async ({ page }) => {
+    await page.goto('/studio');
+    const canvas = page.locator('canvas[data-studio-canvas="true"]');
+    await expect(canvas).toHaveAttribute('data-rendered', 'true', { timeout: 60_000 });
+
+    await page.getByRole('button', { name: 'Headline', exact: true }).click();
+    const width = page.locator('#inspector-width');
+    const rotation = page.locator('#inspector-rotation');
+    const beforeWidth = Number(await width.inputValue());
+    const beforeRotation = Number(await rotation.inputValue());
+
+    const corner = page.locator('[data-studio-handle="se"]');
+    const cornerBox = await corner.boundingBox();
+    expect(cornerBox).not.toBeNull();
+    if (!cornerBox) return;
+    await page.mouse.move(cornerBox.x + cornerBox.width / 2, cornerBox.y + cornerBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(cornerBox.x + 90, cornerBox.y + 50, { steps: 8 });
+    await page.mouse.up();
+    expect(Number(await width.inputValue())).toBeGreaterThan(beforeWidth);
+
+    const rotate = page.locator('[data-studio-handle="rotate"]');
+    const rotateBox = await rotate.boundingBox();
+    expect(rotateBox).not.toBeNull();
+    if (!rotateBox) return;
+    await page.mouse.move(rotateBox.x + rotateBox.width / 2, rotateBox.y + rotateBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rotateBox.x + 120, rotateBox.y + 60, { steps: 8 });
+    await page.mouse.up();
+    expect(Number(await rotation.inputValue())).not.toBe(beforeRotation);
+  });
+
+  test('adds a guide from the ruler and removes it by double-click', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+
+    const topRuler = page.locator('[title="Click to add a vertical guide"]');
+    const box = await topRuler.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    await page.mouse.click(box.x + 220, box.y + box.height / 2);
+    const guide = page.getByRole('separator', { name: 'Vertical guide' });
+    await expect(guide).toHaveCount(1);
+    await guide.dblclick();
+    await expect(guide).toHaveCount(0);
+  });
+});

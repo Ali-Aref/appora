@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 02 — authentication, workspaces, apps, private captures and the first persisted export**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 03 — the professional single-artboard visual editor**.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -14,7 +14,7 @@ Requirements:
 
 - Node.js 22+
 - pnpm 10+ (this repo pins `pnpm@12.24.0` via `packageManager`)
-- Optional: Docker for PostgreSQL, Redis and MinIO (not required locally; Sprint 02 uses embedded PGlite and private local storage by default)
+- Optional: Docker for PostgreSQL, Redis and MinIO (not required locally; the current sprint uses embedded PGlite and private local storage by default)
 
 ```bash
 pnpm install          # also copies pinned fonts and generates synthetic fixture assets
@@ -143,31 +143,35 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 02 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
+Sprint 03 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
 
 ---
 
 ## Testing and quality gates
 
-- **Unit:** contracts, database migrations/constraints, design-document schema/migrations, editor commands/history, renderer geometry, text wrapping, device geometry, fixture asset mapping, UI components.
+- **Unit:** contracts, database migrations/constraints, design-document schema/migrations, editor commands/history, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type, text wrapping, device geometry, fixture asset mapping, studio store recovery, UI components.
 - **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, artboard switching, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict, rename/duplicate/delete.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, artboard switching, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
-Run the manual demo steps in [`docs/sprint-reviews/sprint-01.md`](./docs/sprint-reviews/sprint-01.md).
+Run the manual demo steps in [`docs/sprint-reviews/sprint-03.md`](./docs/sprint-reviews/sprint-03.md).
 
 ---
 
 ## Current scope and limitations
 
-Implemented through Sprint 02:
+Implemented through Sprint 03:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
 - Public, auth, workspace, studio and admin route-group shells.
-- Engine-independent document schema, migration runner, commands and undo/redo.
-- Shared canvas renderer: text wrapping, custom fonts, RTL, shapes, gradients, images, masks, device frames, groups and panorama clipping.
+- Engine-independent document schema, migration runner, command-based undo/redo and transaction grouping.
+- Shared canvas renderer: text wrapping, custom fonts, RTL, rect/ellipse/line/arrow/icon shapes, solid/linear/radial gradients, images with crop and masks, borders, shadows, device frames, groups and panorama clipping.
+- Professional single-artboard editor: pan/zoom/fit, rulers, manual and smart guides, snapping, marquee and shift multi-select, drag/resize/rotate handles, alignment/distribution and keyboard shortcuts.
+- Layer tree with add, nested selection, inline rename, reorder, duplicate, delete, lock/hide and group/ungroup.
+- Full typography, shape, image and device inspectors plus a gradient/stop editor.
+- Debounced autosave with local unsaved-draft recovery and conflict-safe reload.
 - Auth.js credentials sign-in/sign-up, JWT sessions and protected dashboard routes.
 - Workspaces, apps, projects, initial releases and immutable design revisions.
 - Private PNG/JPEG uploads with signature/decode validation, thumbnails, metadata stripping and ownership-checked read/delete routes.
@@ -177,7 +181,7 @@ Implemented through Sprint 02:
 
 Deferred deliberately:
 
-- Professional multi-artboard editor, richer layers/typography inspector and snapping — Sprint 03/04.
+- Multi-artboard sets, shared layers and panorama authoring — Sprint 04.
 - Full device variant engine — Sprint 05.
 - Templates, brand kits, store validation, localized exports and release management/history UI — later sprints.
 - S3-compatible production storage, OIDC identity and production hardening — later sprints.

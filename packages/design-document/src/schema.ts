@@ -11,7 +11,10 @@ export const idSchema = z
   .string()
   .min(1, 'IDs must not be empty')
   .max(128, 'IDs must be 128 characters or fewer')
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/, 'IDs may only contain letters, numbers, dot, colon, dash and underscore');
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9._:-]*$/,
+    'IDs may only contain letters, numbers, dot, colon, dash and underscore',
+  );
 
 const hexColor = z
   .string()
@@ -21,7 +24,10 @@ export const colorSchema = z.union([
   hexColor,
   z
     .string()
-    .regex(/^rgba?\(\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/, 'Expected an rgb()/rgba() color'),
+    .regex(
+      /^rgba?\(\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/,
+      'Expected an rgb()/rgba() color',
+    ),
 ]);
 
 const gradientStopSchema = z.object({
@@ -74,9 +80,28 @@ const layerBaseSchema = z.object({
   panorama: z.boolean().default(false),
 });
 
+export const iconNameSchema = z.enum([
+  'star',
+  'heart',
+  'bolt',
+  'check',
+  'play',
+  'arrow-right',
+  'sparkles',
+  'shield',
+  'rocket',
+  'plus',
+  'circle',
+  'square',
+]);
+
+export type IconName = z.infer<typeof iconNameSchema>;
+
 export const shapeLayerSchema = layerBaseSchema.extend({
   type: z.literal('shape'),
-  shape: z.enum(['rect', 'ellipse']),
+  shape: z.enum(['rect', 'ellipse', 'line', 'arrow', 'icon']),
+  /** Icon glyph drawn inside the layer bounds when shape === "icon". */
+  icon: iconNameSchema.optional(),
   width: z.number().positive(),
   height: z.number().positive(),
   fill: paintSchema,
@@ -169,7 +194,13 @@ export const groupLayerSchema = layerBaseSchema.extend({
 });
 
 export const layerSchema: z.ZodType<Layer, z.ZodTypeDef, unknown> = z.lazy(() =>
-  z.union([shapeLayerSchema, textLayerSchema, imageLayerSchema, deviceLayerSchema, groupLayerSchema]),
+  z.union([
+    shapeLayerSchema,
+    textLayerSchema,
+    imageLayerSchema,
+    deviceLayerSchema,
+    groupLayerSchema,
+  ]),
 );
 
 export type ShapeLayer = z.infer<typeof shapeLayerSchema>;
@@ -185,6 +216,16 @@ export const artboardSchema = z.object({
   height: z.number().int().positive().max(16384),
   background: paintSchema,
   layers: z.array(layerSchema).default([]),
+  /** Manual guides created from the rulers. Values are artboard pixels. */
+  guides: z
+    .array(
+      z.object({
+        id: idSchema,
+        axis: z.enum(['x', 'y']),
+        position: z.number(),
+      }),
+    )
+    .default([]),
   /** Panorama slices share one coordinate space. sliceIndex * sliceWidth is
    * subtracted when drawing shared panorama layers into this artboard. */
   panorama: z

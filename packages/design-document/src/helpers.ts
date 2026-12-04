@@ -142,6 +142,7 @@ export function createEmptyDocument(name = 'Untitled screenshot'): DesignDocumen
         height,
         background: solid('#0B1020'),
         layers: [],
+        guides: [],
       },
     ],
     sharedLayers: [],

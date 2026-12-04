@@ -41,6 +41,7 @@ export function createStarterDocument(input: {
           { offset: 0.55, color: '#101A3D' },
           { offset: 1, color: '#312E81' },
         ]),
+        guides: [],
         layers: [
           makeShape('layer_decor_orb', 'Ambient orb', {
             width: 980,
