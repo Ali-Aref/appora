@@ -233,9 +233,15 @@ importers:
       '@appora/editor-core':
         specifier: workspace:*
         version: link:../../packages/editor-core
+      '@appora/export-core':
+        specifier: workspace:*
+        version: link:../../packages/export-core
       '@appora/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@appora/store-specs':
+        specifier: workspace:*
+        version: link:../../packages/store-specs
       '@appora/test-fixtures':
         specifier: workspace:*
         version: link:../../packages/test-fixtures
@@ -245,12 +251,18 @@ importers:
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
+      bullmq:
+        specifier: ^6.7.12
+        version: 6.7.12(ioredis@6.1.1(supports-color@7.2.0))(pg@8.23.1)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.1)(@types/pg@8.23.1)(pg@8.23.1)
       immer:
         specifier: ^10.1.1
         version: 10.2.0
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1(supports-color@7.2.0)
       lucide-react:
         specifier: ^1.87.0
         version: 1.87.0(@types/react@19.3.3)(react@19.3.1)
@@ -339,9 +351,18 @@ importers:
       '@appora/device-library':
         specifier: workspace:*
         version: link:../../packages/device-library
+      '@appora/editor-core':
+        specifier: workspace:*
+        version: link:../../packages/editor-core
+      '@appora/export-core':
+        specifier: workspace:*
+        version: link:../../packages/export-core
       '@appora/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@appora/store-specs':
+        specifier: workspace:*
+        version: link:../../packages/store-specs
       '@appora/test-fixtures':
         specifier: workspace:*
         version: link:../../packages/test-fixtures
@@ -357,6 +378,9 @@ importers:
       playwright:
         specifier: ^1.65.2
         version: 1.65.2
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@24.19.4)
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -407,6 +431,9 @@ importers:
       '@appora/design-document':
         specifier: workspace:*
         version: link:../design-document
+      '@appora/export-core':
+        specifier: workspace:*
+        version: link:../export-core
       '@electric-sql/pglite':
         specifier: ^0.6.1
         version: 0.6.1
@@ -465,6 +492,28 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@24.19.4)(jiti@2.7.0)(jsdom@27.4.0(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(tsx@4.23.15)
 
+  packages/export-core:
+    dependencies:
+      '@appora/design-document':
+        specifier: workspace:*
+        version: link:../design-document
+      '@appora/editor-core':
+        specifier: workspace:*
+        version: link:../editor-core
+      '@appora/store-specs':
+        specifier: workspace:*
+        version: link:../store-specs
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@24.19.4)(jiti@2.7.0)(jsdom@27.4.0(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(tsx@4.23.15)
+
   packages/renderer:
     dependencies:
       '@appora/design-document':
@@ -473,6 +522,15 @@ importers:
       '@appora/device-library':
         specifier: workspace:*
         version: link:../device-library
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@24.19.4)(jiti@2.7.0)(jsdom@27.4.0(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(tsx@4.23.15)
+
+  packages/store-specs:
     devDependencies:
       typescript:
         specifier: ^5.9.3

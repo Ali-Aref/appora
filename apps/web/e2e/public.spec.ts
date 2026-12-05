@@ -6,10 +6,10 @@ test.describe('public shell and design system', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Store screenshots that look as good as your app.',
     );
-    await expect(page.getByText('Sprint 05 · responsive devices and variants')).toBeVisible();
+    await expect(page.getByText('Sprint 07 · store validation and reliable exports')).toBeVisible();
     await expect(
       page.getByText(
-        'Responsive device presets, variant overrides and semantic capture slots are live.',
+        'Versioned store rules, blocking validation, storefront previews and deterministic batch ZIP exports are live.',
         { exact: false },
       ),
     ).toBeVisible();

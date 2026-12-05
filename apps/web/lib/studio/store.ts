@@ -9,6 +9,7 @@ import {
   type Paint,
   type ResponsiveLayout,
   createArtboard,
+  createFeatureGraphicArtboard,
   createId,
   parseDesignDocument,
   summarizeTokenBindings,
@@ -143,6 +144,7 @@ export type StudioState = {
   setZoom: (zoom: number | 'fit') => void;
   setViewMode: (viewMode: 'editor' | 'presentation') => void;
   addArtboard: () => void;
+  addFeatureGraphicArtboard: () => void;
   duplicateArtboard: (index?: number) => void;
   duplicateSet: () => void;
   deleteArtboard: (index?: number) => void;
@@ -583,6 +585,26 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           selectedLayerId: null,
           selectedLayerIds: [],
         });
+      },
+
+      addFeatureGraphicArtboard: () => {
+        const state = get();
+        const existing = state.document.artboards.find(
+          (artboard) => artboard.kind === 'feature-graphic',
+        );
+        if (existing) {
+          const index = state.document.artboards.indexOf(existing);
+          set({ artboardIndex: index, selectedLayerId: null, selectedLayerIds: [] });
+          return;
+        }
+        const artboard = createFeatureGraphicArtboard(
+          state.document.artboards[0]?.background,
+        );
+        const index = state.document.artboards.length;
+        runCommands('Add feature graphic', [
+          { type: 'artboard.add', artboard, index },
+        ]);
+        set({ artboardIndex: index, selectedLayerId: null, selectedLayerIds: [] });
       },
 
       duplicateArtboard: (indexToDuplicate) => {

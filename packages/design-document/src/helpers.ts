@@ -206,6 +206,7 @@ export function makeText(
 export function createArtboard(
   input: {
     name?: string;
+    kind?: Artboard['kind'];
     width?: number;
     height?: number;
     background?: Artboard['background'];
@@ -215,6 +216,7 @@ export function createArtboard(
   return {
     id: createId('ab'),
     name: input.name ?? 'Screenshot',
+    ...(input.kind ? { kind: input.kind } : {}),
     width: input.width ?? 1290,
     height: input.height ?? 2796,
     background: input.background ?? solid('#0B1020'),
@@ -222,6 +224,26 @@ export function createArtboard(
     guides: [],
     ...(input.panorama ? { panorama: input.panorama } : {}),
   };
+}
+
+/** Google Play feature graphic: 1024×500, no alpha, dedicated artboard kind. */
+export const FEATURE_GRAPHIC_WIDTH = 1024;
+export const FEATURE_GRAPHIC_HEIGHT = 500;
+
+export function createFeatureGraphicArtboard(
+  background: Artboard['background'] = solid('#0B1020'),
+): Artboard {
+  return createArtboard({
+    kind: 'feature-graphic',
+    name: 'Feature graphic',
+    width: FEATURE_GRAPHIC_WIDTH,
+    height: FEATURE_GRAPHIC_HEIGHT,
+    background,
+  });
+}
+
+export function isFeatureGraphicArtboard(artboard: Artboard): boolean {
+  return artboard.kind === 'feature-graphic';
 }
 
 /** The left edge of an artboard inside the shared panorama coordinate space. */

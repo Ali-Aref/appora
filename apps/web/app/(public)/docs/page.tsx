@@ -17,14 +17,14 @@ const commands = [
   ['pnpm --filter @appora/worker render phone', 'Render one fixture with the headless worker.'],
   ['pnpm fixtures:goldens', 'Regenerate committed golden images.'],
   ['pnpm benchmark:renderer', 'Measure render time and memory for large fixtures.'],
-  ['pnpm deps:up', 'Start PostgreSQL, Redis and MinIO via Docker (optional through S06).'],
+  ['pnpm deps:up', 'Start PostgreSQL, Redis and MinIO via Docker (optional locally; required for the BullMQ export path).'],
 ];
 
 export default function DocsPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-14">
       <div className="max-w-3xl">
-        <Badge variant="accent">Sprint 06</Badge>
+        <Badge variant="accent">Sprint 07</Badge>
         <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] text-[var(--foreground)]">
           Building Appora in the open
         </h1>
@@ -33,7 +33,8 @@ export default function DocsPage() {
           documents the current working increment: accounts, private workspaces, apps, projects,
           validated captures, autosaved revisions, ordered artboard sets, panorama layers,
           responsive device presets, reusable device variants, a reviewed template gallery, brand
-          kits, a tagged asset library and the shared browser/worker renderer.
+          kits, a tagged asset library, versioned store validation, storefront previews and
+          deterministic batch ZIP exports rendered by the shared browser/worker engine.
         </p>
       </div>
 

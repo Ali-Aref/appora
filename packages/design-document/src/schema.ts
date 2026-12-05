@@ -255,9 +255,19 @@ export type ImageLayer = z.infer<typeof imageLayerSchema>;
 export type DeviceLayer = z.infer<typeof deviceLayerSchema>;
 export type Layer = ShapeLayer | TextLayer | ImageLayer | DeviceLayer | GroupLayer;
 
+/**
+ * Artboards are screenshots by default. The feature-graphic kind marks a
+ * dedicated store asset (Google Play 1024×500) that is exported separately
+ * from the ordered screenshot set.
+ */
+export const artboardKindSchema = z.enum(['screenshot', 'feature-graphic']);
+export type ArtboardKind = z.infer<typeof artboardKindSchema>;
+
 export const artboardSchema = z.object({
   id: idSchema,
   name: z.string().min(1).max(200),
+  /** Omitted in older documents and treated as "screenshot". */
+  kind: artboardKindSchema.optional(),
   width: z.number().int().positive().max(16384),
   height: z.number().int().positive().max(16384),
   background: paintSchema,

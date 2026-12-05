@@ -12,8 +12,17 @@ const nextConfig: NextConfig = {
     '@appora/test-fixtures',
     '@appora/contracts',
     '@appora/database',
+    '@appora/export-core',
+    '@appora/store-specs',
   ],
-  serverExternalPackages: ['sharp', '@electric-sql/pglite', 'pg', 'bcryptjs'],
+  serverExternalPackages: [
+    'sharp',
+    '@electric-sql/pglite',
+    'pg',
+    'bcryptjs',
+    'bullmq',
+    'ioredis',
+  ],
   experimental: {
     optimizePackageImports: ['lucide-react', '@appora/ui'],
   },

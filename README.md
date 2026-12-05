@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 06 — template gallery, brand kits and asset library**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 07 — store validation, preview and reliable production exports**.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -42,7 +42,9 @@ pnpm fixtures:assets
 | `/dashboard/templates` | Reviewed template gallery with search, filters, favorites, full-set preview and instantiation |
 | `/dashboard/brand-kits` | Named colours, typography, gradients, logo/icon assets and licensed fonts |
 | `/dashboard/assets` | Private capture library with folders, tags, search, safe SVG and duplicate detection |
-| `/studio/[projectId]` | Persisted project editor with autosave, conflict handling and exact-size PNG export |
+| `/studio/[projectId]` | Persisted project editor with autosave, store validation, preview and batch export |
+| `/api/v1/exports` | Create, list and poll versioned export jobs |
+| `/api/v1/store-specifications` | Versioned App Store / Google Play rule registry with sources |
 | `/studio` | Renderer fixture studio (still no persistence; useful for renderer inspection) |
 | `/design-system` | Tokens, components, themes, focus and overlay states |
 | `/lab/render/phone` | Exact-size phone render with diagnostics |
@@ -93,6 +95,12 @@ pnpm --filter @appora/worker queue:fixture phone
 pnpm dev:worker
 ```
 
+Store exports use a separate BullMQ queue (`appora-export`). Start the worker with
+`REDIS_URL` set for production-style batch rendering. Without Redis, the export
+Route Handler starts a detached worker process against the same private data
+directory, so local PGlite development still exercises the real renderer and
+Sharp validation without opening the database from two processes.
+
 Playwright Chromium is required for worker and parity tests:
 
 ```bash
@@ -115,6 +123,8 @@ packages/
   editor-core/        Commands, transactions and undo/redo history
   renderer/           Shared Canvas 2D renderer used by browser and worker
   device-library/     Versioned original-vector device frames, styles and store presets
+  store-specs/        Versioned store rules, accepted sizes, sources and verification dates
+  export-core/        Validation, deterministic plans, manifest and ZIP packaging
   test-fixtures/      Synthetic captures, fixture documents, golden images
 docs/
   adr/                Architecture decision records
@@ -129,10 +139,12 @@ Key decisions:
 - **Documents:** engine-independent, versioned JSON with explicit migrations. Konva/DOM state is never serialized. See [ADR-0003](./docs/adr/0003-design-document-and-migrations.md).
 - **Runtime boundaries:** one Next.js app plus one long-lived worker; Route Handlers validate and enqueue, they do not render inline. See [ADR-0001](./docs/adr/0001-monorepo-and-runtime-boundaries.md).
 - **Auth/storage:** Auth.js with JWT sessions, server-only membership checks, private assets and optimistic concurrency. See [ADR-0004](./docs/adr/0004-auth-storage-and-server-boundaries.md) and [ADR-0005](./docs/adr/0005-sprint-02-persistence-and-uploads.md).
-- **Persistence:** PostgreSQL in deployment, embedded PGlite locally/CI, Drizzle schema and append-only SQL migrations. No external service is required to run Sprint 06.
+- **Persistence:** PostgreSQL in deployment, embedded PGlite locally/CI, Drizzle schema and append-only SQL migrations. Redis is optional locally; exports fall back to a detached worker process.
 - **Uploads:** authenticated multipart route, PNG/JPEG signature and Sharp decode validation, conservative SVG sanitization then rasterization, metadata stripping, thumbnails, 20MB/40MP limits, workspace-scoped duplicate detection and private read routes.
 - **Templates:** built-in sets are immutable, code-defined versions; private templates snapshot a saved project revision into `template_versions`. Instantiation deep-clones the version and generates fresh workspace-owned sample captures, so editing a project never mutates the template and no private asset crosses a workspace boundary.
 - **Brand kits:** tokens live in the document, and layers opt in with explicit `bindings`. Applying a kit is a single undoable command that updates only bound properties; editing a bound property removes that binding and preserves it as a deliberate override.
+- **Store rules:** `@appora/store-specs` is the source of truth for Apple and Google Play counts, sizes, formats and alpha rules. It is versioned with verification dates and official source links, and exports snapshot the exact version used.
+- **Exports:** Route Handlers validate and enqueue; the worker renders with bounded concurrency, re-encodes and decodes every file for format/dimension/alpha checks, and writes a deterministic ZIP plus SHA-256 manifest. The worker checks a cancel marker between files and never publishes a partial archive.
 
 ### Environment
 
@@ -147,7 +159,7 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 06 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
+Sprint 07 works locally with PGlite and the detached export worker. Start the Docker stack when you want the production-style BullMQ export path or are preparing later sprints.
 
 ---
 
@@ -156,16 +168,16 @@ Sprint 06 does not require these services. Docker is provided for authors who pr
 - **Unit:** contracts, database migrations/constraints, design-document schema/migrations/token application, editor commands/history/theme bindings, artboard and panorama commands, responsive layout anchors/sizes/text fitting, device variants and inheritance, semantic capture resolution, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, device frame styles/presets/aspect checks, template catalog schema/render/compatibility checks, ZIP ordering, text wrapping, fixture asset mapping, studio store recovery, UI components.
 - **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, store validation/preview/export dialog, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
-Run the manual demo steps in [`docs/sprint-reviews/sprint-06.md`](./docs/sprint-reviews/sprint-06.md).
+Run the manual demo steps in [`docs/sprint-reviews/sprint-07.md`](./docs/sprint-reviews/sprint-07.md).
 
 ---
 
 ## Current scope and limitations
 
-Implemented through Sprint 06:
+Implemented through Sprint 07:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
@@ -191,6 +203,14 @@ Implemented through Sprint 06:
 - Brand kits with named colours, typography tokens, gradients, radii, logo/app-icon assets and font upload validation plus licence acknowledgement.
 - Token-bound layers and artboards, one-click brand application with an impact preview, and automatic binding removal when a property is deliberately overridden.
 - Asset library folders, tags, search, inline metadata editing, safe SVG sanitization/rasterization and workspace-scoped duplicate detection.
+- Versioned App Store and Google Play specification registry with official sources, verification dates, accepted dimensions, orientation, count, format and transparency rules.
+- Pre-export validation with blocking technical errors, actionable warnings and informational notes, including target size/aspect, counts, alpha, fonts, missing assets, captures, text fitting and synthetic captures.
+- Storefront preview approximations for App Store and Google Play with screenshot order, orientation, feature graphic and light/dark approximation.
+- Export dialog for selected artboards and store targets with automatic/per-store PNG/JPEG format, quality, exact dimensions and file counts.
+- Immutable export snapshots, BullMQ worker rendering, local worker fallback, progress, cancel, retry, bounded concurrency and crash-safe result files.
+- Deterministic store/locale/target/artboard ZIP paths, sanitized filenames, manifest with specification versions and SHA-256 checksums, authorized download and 30-day storage retention.
+- Decoded-output verification with Sharp (format, exact dimensions, no alpha, byte limits), bounded Chromium heap and per-job timeouts.
+- Google Play feature graphics as dedicated 1024×500 artboards with size/alpha/format validation.
 - Auth.js credentials sign-in/sign-up, JWT sessions and protected dashboard routes.
 - Workspaces, apps, projects, initial releases and immutable design revisions.
 - Private PNG/JPEG/SVG uploads with signature/decode validation, safe SVG rasterization, thumbnails, metadata stripping and ownership-checked read/delete routes.
@@ -200,7 +220,7 @@ Implemented through Sprint 06:
 
 Deferred deliberately:
 
-- Store validation, localized exports and release management/history UI — later sprints.
+- Localized exports, translation review and release management/history UI — later sprints.
 - S3-compatible production storage, OIDC identity and production hardening — later sprints.
 - Subscriptions, pricing, billing and payments are excluded from the product.
 
@@ -211,7 +231,8 @@ Known issues:
 - Local credentials are a development identity path. Production OIDC, account recovery and a production `AUTH_SECRET` must be configured before launch.
 - Default local persistence is single-process PGlite. Set `DATABASE_URL` for multi-instance deployments.
 - Native `100%` zoom on a 4K artboard can exceed available browser memory; preview uses a fit scale, exports are one artboard at a time.
-- Browser export is one PNG at a time. Worker batch rendering, ZIP packaging, store validation and localization arrive in later sprints.
+- Batch store exports require the worker. Locally without Redis the Route Handler starts a detached worker process; production should run `pnpm dev:worker`/`start` against Redis and shared storage. Localization-aware directory variants arrive in Sprint 08.
+- External store acceptance is outstanding: no App Store Connect or Play Console test accounts were used. Local validation is advisory and does not guarantee review approval.
 - Variant previews live in the Devices panel; the main canvas edits the master document, and variant overrides are set in the inspector.
 - Template sample captures are synthetic placeholders generated at instantiation; they are intentionally labelled and must be replaced with real app screenshots.
 - Built-in template sets are code-defined and versioned with the release. A future admin authoring flow can add new versions without changing existing projects.

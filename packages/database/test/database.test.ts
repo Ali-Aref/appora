@@ -18,7 +18,7 @@ describe('database migrations and schema', () => {
     await migrationStatements(db as never);
     await migrationStatements(db as never);
     const result = await client.query<{ version: number }>('SELECT version FROM schema_migrations');
-    expect(result.rows.map((row) => row.version)).toEqual([1, 2]);
+    expect(result.rows.map((row) => row.version)).toEqual([1, 2, 3]);
   });
 
   it('enforces relationships and reads rows back', async () => {

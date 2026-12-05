@@ -1,6 +1,6 @@
 import type { DesignDocument } from '@appora/design-document';
 import { loadAssetsFromUrls } from './assets';
-import { renderArtboardToDataUrl } from './browser';
+import { renderArtboardToEncodedDataUrl } from './browser';
 import { RENDER_FONTS } from './fonts';
 
 export const RENDERER_VERSION = '0.1.0';
@@ -11,6 +11,8 @@ export type BrowserRenderPayload = {
   /** Asset ID -> same-origin URL or data URL. */
   assets: Record<string, string>;
   scale?: number;
+  format?: 'png' | 'jpeg';
+  quality?: number;
 };
 
 export type BrowserRenderResult = {
@@ -42,9 +44,11 @@ const api: ApporaRendererApi = {
   async render(payload) {
     const assets = await loadAssetsFromUrls(payload.assets);
     try {
-      const result = await renderArtboardToDataUrl(payload.document, payload.artboardIndex, {
+      const result = await renderArtboardToEncodedDataUrl(payload.document, payload.artboardIndex, {
         assets,
         scale: payload.scale ?? 1,
+        format: payload.format ?? 'png',
+        quality: payload.quality,
       });
       const memory = (
         performance as Performance & { memory?: { usedJSHeapSize?: number } }

@@ -7,6 +7,10 @@ export type RenderToCanvasOptions = {
   /** 1 renders at exact output dimensions; <1 is used for editor previews. */
   scale?: number;
   missingAsset?: 'throw' | 'warn';
+  /** Output encoding for exports. Previews can keep the PNG default. */
+  format?: 'png' | 'jpeg';
+  /** JPEG quality between 0 and 1; ignored for PNG. */
+  quality?: number;
 };
 
 export type RenderToCanvasResult = {
@@ -100,6 +104,43 @@ export async function renderArtboardToDataUrl(
   let dataUrl: string;
   try {
     dataUrl = canvas.toDataURL('image/png');
+  } catch (error) {
+    throw new RenderError(
+      'CANVAS_UNAVAILABLE',
+      `Canvas export failed (possibly a tainted canvas or memory limit): ${
+        error instanceof Error ? error.message : 'unknown error'
+      }`,
+    );
+  }
+  return {
+    ...result,
+    dataUrl,
+    renderMs: performance.now() - started,
+  };
+}
+
+export async function renderArtboardToEncodedDataUrl(
+  designDocument: DesignDocument,
+  artboardIndex: number,
+  options: RenderToDataUrlOptions & { format?: 'png' | 'jpeg'; quality?: number },
+): Promise<RenderToDataUrlResult> {
+  if (typeof globalThis.document === 'undefined') {
+    throw new RenderError(
+      'CANVAS_UNAVAILABLE',
+      'renderArtboardToEncodedDataUrl requires a browser-like environment.',
+    );
+  }
+  const started = performance.now();
+  const canvas = globalThis.document.createElement('canvas');
+  const result = await renderArtboardToCanvas(canvas, designDocument, artboardIndex, options);
+  const format = options.format ?? 'png';
+  const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+  let dataUrl: string;
+  try {
+    dataUrl = canvas.toDataURL(
+      mime,
+      format === 'jpeg' ? (options.quality ?? 0.9) : undefined,
+    );
   } catch (error) {
     throw new RenderError(
       'CANVAS_UNAVAILABLE',

@@ -515,23 +515,23 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S07-01 — Create versioned store specification registry with source links, verification dates, accepted dimensions, orientations, formats, transparency rules, counts and device/locale mapping. Verify against current official Apple and Google documentation during implementation; do not assume earlier example sizes are mandatory.
-- [ ] S07-02 — Implement pre-export validation with severity levels: technical blockers, actionable design warnings and informational notes. Validate target compatibility, counts, format, dimensions, alpha channel, text overflow and capture assignments.
-- [ ] S07-03 — Build realistic App Store/Google Play preview modes with product page, screenshot order, light/dark approximation and relevant orientation/device variants.
-- [ ] S07-04 — Build export dialog for selected artboards/devices, individual PNG/JPEG, quality selection, output format restrictions, exact pixel dimensions and clear file counts.
-- [ ] S07-05 — Implement the export job pipeline: a Next.js Route Handler validates and enqueues an immutable document/asset/font/specification snapshot; a BullMQ consumer in the worker renders with progress, cancel, retry, deduplication and bounded concurrency.
-- [ ] S07-06 — Implement deterministic ZIP structure, filename sanitization, output manifest (order, locale, dimensions, specification version and checksums), storage retention and authorized download through a Next.js Route Handler.
-- [ ] S07-07 — Validate final decoded output files, not only design settings. Add worker memory limits, timeouts, image decode safeguards and crash recovery.
-- [ ] S07-08 — Add Google Play feature graphic output (verify current required dimensions and rules), with a dedicated artboard type.
+- [x] S07-01 — Create versioned store specification registry with source links, verification dates, accepted dimensions, orientations, formats, transparency rules, counts and device/locale mapping. Verify against current official Apple and Google documentation during implementation; do not assume earlier example sizes are mandatory.
+- [x] S07-02 — Implement pre-export validation with severity levels: technical blockers, actionable design warnings and informational notes. Validate target compatibility, counts, format, dimensions, alpha channel, text overflow and capture assignments.
+- [x] S07-03 — Build realistic App Store/Google Play preview modes with product page, screenshot order, light/dark approximation and relevant orientation/device variants.
+- [x] S07-04 — Build export dialog for selected artboards/devices, individual PNG/JPEG, quality selection, output format restrictions, exact pixel dimensions and clear file counts.
+- [x] S07-05 — Implement the export job pipeline: a Next.js Route Handler validates and enqueues an immutable document/asset/font/specification snapshot; a BullMQ consumer in the worker renders with progress, cancel, retry, deduplication and bounded concurrency.
+- [x] S07-06 — Implement deterministic ZIP structure, filename sanitization, output manifest (order, locale, dimensions, specification version and checksums), storage retention and authorized download through a Next.js Route Handler.
+- [x] S07-07 — Validate final decoded output files, not only design settings. Add worker memory limits, timeouts, image decode safeguards and crash recovery.
+- [x] S07-08 — Add Google Play feature graphic output (verify current required dimensions and rules), with a dedicated artboard type.
 
 #### Acceptance tests
 
-- [ ] Export a six-screen design for iPhone, Android phone and tablet; verify the requested variant count, exact sizes, file order, manifest and checksums.
-- [ ] Unsupported image dimensions, illegal transparency/format or screenshot counts trigger blocking errors; text overflow and uncertain content issues are clearly identified.
-- [ ] A worker restart or transient failure does not lose the job; retry is safe and the completed ZIP contains no duplicate output files.
-- [ ] Canceling an export stops remaining work and does not present an incomplete ZIP as complete.
-- [ ] Preview accurately represents screenshot order and aspect ratio; label storefront simulations as approximations rather than a guarantee of review approval.
-- [ ] Where test developer accounts are available, manually upload sample exports into non-production/test listings to confirm acceptance. Otherwise record that external verification is outstanding; do not claim store acceptance.
+- [x] Export a six-screen design for iPhone, Android phone and tablet; verify the requested variant count, exact sizes, file order, manifest and checksums.
+- [x] Unsupported image dimensions, illegal transparency/format or screenshot counts trigger blocking errors; text overflow and uncertain content issues are clearly identified.
+- [x] A worker restart or transient failure does not lose the job; retry is safe and the completed ZIP contains no duplicate output files.
+- [x] Canceling an export stops remaining work and does not present an incomplete ZIP as complete.
+- [x] Preview accurately represents screenshot order and aspect ratio; label storefront simulations as approximations rather than a guarantee of review approval.
+- [x] Where test developer accounts are available, manually upload sample exports into non-production/test listings to confirm acceptance. Otherwise record that external verification is outstanding; do not claim store acceptance.
 
 **Sprint demo:** Select devices, validate a deliberately broken design, fix it, preview the storefront and export a ZIP. Inspect the files with an independent image metadata tool.
 

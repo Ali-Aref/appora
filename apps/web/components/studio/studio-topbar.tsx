@@ -25,6 +25,7 @@ import {
   Redo2,
   RotateCcw,
   Save,
+  Store,
   Undo2,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -32,6 +33,7 @@ import { useState } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BrandMark } from '@/components/brand';
 import { SaveTemplateDialog } from './save-template-dialog';
+import { ExportDialog } from './export-dialog';
 import { createZip, dataUrlToBytes } from '@/lib/studio/zip';
 import { useStudio } from './studio-provider';
 
@@ -75,6 +77,7 @@ export function StudioTopbar() {
   const saveNow = useStudio((state) => state.saveNow);
   const reloadLatest = useStudio((state) => state.reloadLatest);
 
+  const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const isProject = Boolean(project && release);
 
@@ -321,9 +324,15 @@ export function StudioTopbar() {
               Export <ChevronDown aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Current artboard</DropdownMenuLabel>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuLabel>Store-ready export</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setExportOpen(true)}>
+              <Store aria-hidden />
+              Validate, preview & export ZIP…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Quick download</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => void exportPng()} disabled={exporting}>
               <Download aria-hidden />
               {exporting ? 'Rendering…' : 'Download PNG (exact size)'}
@@ -347,6 +356,7 @@ export function StudioTopbar() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
 
         {isProject && project ? (
           <div className="hidden sm:block">

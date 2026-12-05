@@ -211,4 +211,63 @@ export const migrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS assets_folder_idx ON assets (folder_id);
     `,
   },
+  {
+    version: 3,
+    name: 'store validation and export jobs',
+    sql: `
+      CREATE TABLE IF NOT EXISTS export_jobs (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        release_id text NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+        revision_id text NOT NULL REFERENCES design_revisions(id) ON DELETE CASCADE,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        status text NOT NULL DEFAULT 'queued',
+        progress integer NOT NULL DEFAULT 0,
+        request jsonb NOT NULL,
+        snapshot jsonb NOT NULL,
+        specification_versions jsonb NOT NULL DEFAULT '[]'::jsonb,
+        file_count integer NOT NULL DEFAULT 0,
+        checks jsonb,
+        manifest jsonb,
+        result_key text,
+        zip_key text,
+        zip_bytes integer,
+        zip_checksum text,
+        error text,
+        cancel_requested boolean NOT NULL DEFAULT false,
+        idempotency_key text,
+        expires_at timestamptz,
+        started_at timestamptz,
+        completed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT export_jobs_status_check CHECK (status IN ('queued', 'processing', 'completed', 'failed', 'cancelled'))
+      );
+      CREATE INDEX IF NOT EXISTS export_jobs_workspace_idx ON export_jobs (workspace_id);
+      CREATE INDEX IF NOT EXISTS export_jobs_project_idx ON export_jobs (project_id);
+      CREATE INDEX IF NOT EXISTS export_jobs_release_idx ON export_jobs (release_id);
+      CREATE INDEX IF NOT EXISTS export_jobs_status_idx ON export_jobs (status);
+      CREATE UNIQUE INDEX IF NOT EXISTS export_jobs_idempotency_unique
+        ON export_jobs (workspace_id, idempotency_key);
+
+      CREATE TABLE IF NOT EXISTS export_files (
+        id text PRIMARY KEY,
+        job_id text NOT NULL REFERENCES export_jobs(id) ON DELETE CASCADE,
+        path text NOT NULL,
+        "order" integer NOT NULL,
+        store_id text NOT NULL,
+        target_id text NOT NULL,
+        locale text NOT NULL,
+        format text NOT NULL,
+        width integer NOT NULL,
+        height integer NOT NULL,
+        byte_size integer NOT NULL,
+        checksum text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS export_files_job_path_unique ON export_files (job_id, path);
+      CREATE INDEX IF NOT EXISTS export_files_job_idx ON export_files (job_id);
+    `,
+  },
 ];

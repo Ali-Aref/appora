@@ -50,6 +50,19 @@ export async function getObject(key: string): Promise<Buffer> {
   return readFile(absolutePath(key));
 }
 
+export async function getObjectOrNull(key: string): Promise<Buffer | null> {
+  try {
+    return await getObject(key);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export async function objectExists(key: string): Promise<boolean> {
+  return (await getObjectOrNull(key)) !== null;
+}
+
 export async function deleteObject(key: string): Promise<void> {
   try {
     await unlink(absolutePath(key));

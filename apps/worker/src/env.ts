@@ -6,7 +6,9 @@ const workerEnvSchema = z.object({
   APPORA_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   APPORA_RENDER_TIMEOUT_MS: z.coerce.number().int().min(1_000).default(120_000),
   APPORA_FONT_DIR: z.string().optional(),
+  APPORA_DATA_DIR: z.string().default('.data'),
   APPORA_OUTPUT_DIR: z.string().default('out'),
+  APPORA_EXPORT_MEMORY_MB: z.coerce.number().int().min(256).max(8192).default(1024),
   APPORA_WORKER_REQUIRE_QUEUE: z
     .enum(['true', 'false'])
     .default('false')

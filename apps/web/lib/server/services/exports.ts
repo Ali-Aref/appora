@@ -1,0 +1,596 @@
+import 'server-only';
+import { collectAssetIds, createId } from '@appora/design-document';
+import {
+  exportRequestSchema,
+  exportSnapshotSchema,
+  validateExportInput,
+  type ExportJobStatus,
+  type ExportManifest,
+  type ExportRequest,
+  type ExportResultFile,
+  type ExportSnapshot,
+  type ExportTargetSnapshot,
+  type ExportValidationResult,
+} from '@appora/export-core';
+import { getStoreSpecification, getStoreTarget } from '@appora/store-specs';
+import {
+  apps,
+  assets,
+  designRevisions,
+  exportFiles,
+  exportJobs,
+  fontAssets,
+  projects,
+  releases,
+  workspaceMembers,
+} from '@appora/database';
+import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { db } from '../db';
+import { AuthorizationError, ConflictError, ValidationError } from '../errors';
+import { deleteObject, getObject, getObjectOrNull, putObject } from '../storage';
+import { enqueueExport, removeQueuedExport } from '../export-queue';
+import { requireWorkspaceMembership } from './users';
+
+const RETENTION_DAYS = 30;
+
+export type ExportJobRow = typeof exportJobs.$inferSelect;
+
+export type ExportJobSummary = {
+  id: string;
+  projectId: string;
+  releaseId: string;
+  revisionId: string;
+  revision: number;
+  status: ExportJobStatus;
+  progress: number;
+  fileCount: number;
+  completedFiles: number;
+  error: string | null;
+  cancelRequested: boolean;
+  createdAt: Date;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  expiresAt: Date | null;
+  specificationVersions: string[];
+  request: ExportRequest;
+  checks: ExportValidationResult | null;
+  manifest: ExportManifest | null;
+  files: { path: string; order: number; width: number; height: number; format: string; bytes: number; checksum: string }[];
+  zipBytes: number | null;
+  downloadUrl: string | null;
+};
+
+export function exportJobPaths(jobId: string) {
+  const prefix = `exports/${jobId}`;
+  return {
+    prefix,
+    snapshot: `${prefix}/snapshot.json`,
+    result: `${prefix}/result.json`,
+    cancel: `${prefix}/cancel`,
+    zip: `${prefix}/export.zip`,
+  };
+}
+
+function toDate(value: string | undefined): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function summary(row: ExportJobRow, result?: ExportResultFile | null): ExportJobSummary {
+  const files =
+    result?.files?.map((file) => ({
+      path: file.path,
+      order: file.order,
+      width: file.width,
+      height: file.height,
+      format: file.format,
+      bytes: file.bytes,
+      checksum: file.checksum,
+    })) ??
+    row.manifest?.files.map((file) => ({
+      path: file.path,
+      order: file.order,
+      width: file.width,
+      height: file.height,
+      format: file.format,
+      bytes: file.bytes,
+      checksum: file.sha256,
+    })) ??
+    [];
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    releaseId: row.releaseId,
+    revisionId: row.revisionId,
+    revision: row.snapshot.revision,
+    status: row.status,
+    progress: row.progress,
+    fileCount: row.fileCount,
+    completedFiles: result?.completedFiles ?? files.length,
+    error: row.error,
+    cancelRequested: row.cancelRequested,
+    createdAt: row.createdAt,
+    startedAt: row.startedAt,
+    completedAt: row.completedAt,
+    expiresAt: row.expiresAt,
+    specificationVersions: row.specificationVersions,
+    request: row.request,
+    checks: row.checks ?? null,
+    manifest: row.manifest ?? null,
+    files,
+    zipBytes: row.zipBytes,
+    downloadUrl: row.status === 'completed' ? `/api/v1/exports/${row.id}/download` : null,
+  };
+}
+
+export async function requireExportAccess(userId: string, jobId: string): Promise<ExportJobRow> {
+  const database = await db();
+  const rows = await database
+    .select({ job: exportJobs })
+    .from(exportJobs)
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, exportJobs.workspaceId))
+    .where(and(eq(exportJobs.id, jobId), eq(workspaceMembers.userId, userId)))
+    .limit(1);
+  const job = rows[0]?.job;
+  if (!job) throw new AuthorizationError('Export not found.');
+  return job;
+}
+
+function resolveTargets(targetIds: readonly string[]): ExportTargetSnapshot[] {
+  const targets: ExportTargetSnapshot[] = [];
+  for (const targetId of targetIds) {
+    const target = getStoreTarget(targetId);
+    if (!target) {
+      throw new ValidationError('Unknown store target.', { targetId });
+    }
+    const specification = getStoreSpecification(
+      target.storeId === 'apple-app-store' ? 'apple-app-store-2026.12' : 'google-play-2026.12',
+    );
+    if (!specification) throw new Error(`No specification registered for ${target.storeId}.`);
+    targets.push({
+      target,
+      specificationId: specification.id,
+      specificationVersion: specification.version,
+      storeName: specification.name,
+    });
+  }
+  return targets;
+}
+
+function specificationSnapshots(targets: readonly ExportTargetSnapshot[]) {
+  const ids = new Set(targets.map((entry) => entry.specificationId));
+  return [...ids].map((id) => {
+    const specification = getStoreSpecification(id);
+    if (!specification) throw new Error(`Missing store specification ${id}.`);
+    return {
+      id: specification.id,
+      storeId: specification.storeId,
+      name: specification.name,
+      version: specification.version,
+      verifiedAt: specification.verifiedAt,
+    };
+  });
+}
+
+export type CreateExportInput = ExportRequest & { releaseId: string };
+
+export async function createExportJob(
+  userId: string,
+  raw: unknown,
+): Promise<ExportJobSummary> {
+  const parsed = exportRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ValidationError('Check the export options.', parsed.error.flatten());
+  }
+  const request = parsed.data;
+  const database = await db();
+
+  const releaseRows = await database
+    .select({
+      release: releases,
+      project: projects,
+      app: apps,
+      role: workspaceMembers.role,
+    })
+    .from(releases)
+    .innerJoin(projects, eq(releases.projectId, projects.id))
+    .innerJoin(apps, eq(projects.appId, apps.id))
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, projects.workspaceId))
+    .where(and(eq(releases.id, request.releaseId), eq(workspaceMembers.userId, userId)))
+    .limit(1);
+  const access = releaseRows[0];
+  if (!access) throw new AuthorizationError('Release not found.');
+  await requireWorkspaceMembership(userId, access.project.workspaceId, ['owner', 'admin', 'editor']);
+
+  const revisionRows = await database
+    .select()
+    .from(designRevisions)
+    .where(eq(designRevisions.releaseId, request.releaseId))
+    .orderBy(desc(designRevisions.revision))
+    .limit(1);
+  const revision = revisionRows[0];
+  if (!revision) throw new ValidationError('This release has no saved document to export.');
+
+  if (request.idempotencyKey) {
+    const existing = await database
+      .select()
+      .from(exportJobs)
+      .where(
+        and(
+          eq(exportJobs.workspaceId, access.project.workspaceId),
+          eq(exportJobs.idempotencyKey, request.idempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (existing[0]) return syncExportJob(existing[0]);
+  }
+
+  const referenced = collectAssetIds(revision.document);
+  const assetRows =
+    referenced.length > 0
+      ? await database
+          .select()
+          .from(assets)
+          .where(
+            and(
+              eq(assets.workspaceId, access.project.workspaceId),
+              isNull(assets.deletedAt),
+              inArray(assets.id, referenced),
+            ),
+          )
+      : [];
+  const fontRows = await database
+    .select()
+    .from(fontAssets)
+    .where(eq(fontAssets.workspaceId, access.project.workspaceId));
+
+  const targets = resolveTargets(request.targetIds);
+  if (targets.length === 0) throw new ValidationError('Select at least one store target.');
+  const specifications = specificationSnapshots(targets);
+  const jobId = createId('exp');
+  const createdAt = new Date();
+  const snapshot: ExportSnapshot = {
+    version: 1,
+    jobId,
+    workspaceId: access.project.workspaceId,
+    projectId: access.project.id,
+    projectName: access.project.name,
+    appId: access.app.id,
+    appName: access.app.name,
+    appPlatform: access.app.platform,
+    releaseId: access.release.id,
+    releaseVersion: access.release.version,
+    revisionId: revision.id,
+    revision: revision.revision,
+    createdBy: userId,
+    createdAt: createdAt.toISOString(),
+    document: revision.document,
+    assets: assetRows.map((asset) => ({
+      id: asset.id,
+      kind: asset.kind,
+      storageKey: asset.storageKey,
+      mimeType: asset.mimeType,
+      width: asset.width,
+      height: asset.height,
+      byteSize: asset.byteSize,
+      sha256: asset.sha256,
+      originalName: asset.originalName,
+    })),
+    fonts: fontRows.map((font) => ({
+      id: font.id,
+      family: font.family,
+      weight: font.weight,
+      style: font.style,
+      storageKey: font.storageKey,
+      mimeType: font.mimeType,
+      byteSize: font.byteSize,
+    })),
+    request,
+    specifications,
+    targets,
+  };
+
+  const presetIdsByArtboard = Object.fromEntries(
+    snapshot.document.artboards.map((artboard) => [artboard.id, artboard.devicePresetId]),
+  );
+  const checks = validateExportInput({
+    document: snapshot.document,
+    assets: snapshot.assets,
+    fonts: snapshot.fonts,
+    request,
+    targets,
+    specifications,
+    appPlatform: snapshot.appPlatform,
+    presetIdsByArtboard,
+  });
+
+  if (!checks.ok) {
+    throw new ValidationError('Fix the blocking issues before exporting.', {
+      issues: checks.issues,
+      blockers: checks.blockers,
+      warnings: checks.warnings,
+      notes: checks.notes,
+      fileCount: checks.fileCount,
+    });
+  }
+
+  const { snapshot: snapshotKey } = exportJobPaths(jobId);
+  await putObject(snapshotKey, Buffer.from(`${JSON.stringify(snapshot)}\n`));
+  const expiresAt = new Date(createdAt.getTime() + RETENTION_DAYS * 24 * 60 * 60 * 1000);
+
+  const inserted = await database
+    .insert(exportJobs)
+    .values({
+      id: jobId,
+      workspaceId: snapshot.workspaceId,
+      projectId: snapshot.projectId,
+      releaseId: snapshot.releaseId,
+      revisionId: snapshot.revisionId,
+      createdBy: userId,
+      status: 'queued',
+      progress: 0,
+      request,
+      snapshot,
+      specificationVersions: snapshot.specifications.map(
+        (specification) => `${specification.id}@${specification.version}`,
+      ),
+      fileCount: checks.fileCount,
+      checks,
+      idempotencyKey: request.idempotencyKey ?? null,
+      expiresAt,
+    })
+    .returning();
+  const row = inserted[0];
+  if (!row) throw new Error('Export job insert returned no row.');
+
+  try {
+    await enqueueExport(jobId);
+    // Opportunistic retention enforcement: completed outputs past their
+    // expiresAt are deleted without blocking this request.
+    void pruneExpiredExports().catch((error: unknown) => {
+      console.warn('[appora] Export retention sweep failed', error);
+    });
+  } catch (error) {
+    await database
+      .update(exportJobs)
+      .set({
+        status: 'failed',
+        error: error instanceof Error ? error.message : 'Could not enqueue the export.',
+        updatedAt: new Date(),
+      })
+      .where(eq(exportJobs.id, jobId));
+    throw error;
+  }
+
+  return summary(row);
+}
+
+async function readResult(jobId: string): Promise<ExportResultFile | null> {
+  const { result } = exportJobPaths(jobId);
+  const bytes = await getObjectOrNull(result);
+  if (!bytes) return null;
+  try {
+    const parsed = JSON.parse(bytes.toString('utf8')) as ExportResultFile;
+    if (parsed.version !== 1 || parsed.jobId !== jobId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reconciles the database index with the worker's immutable result file. The
+ * worker never needs database access, so local PGlite runs and production
+ * PostgreSQL workers share the same code path.
+ */
+export async function syncExportJob(row: ExportJobRow): Promise<ExportJobSummary> {
+  const result = await readResult(row.id);
+  if (!result) return summary(row);
+  const database = await db();
+  const completedAt = toDate(result.completedAt);
+  const changed =
+    row.status !== result.status ||
+    row.progress !== result.progress ||
+    row.zipBytes !== (result.zipBytes ?? null) ||
+    row.error !== (result.error ?? null) ||
+    row.zipChecksum !== (result.zipChecksum ?? null);
+
+  let next = row;
+  if (changed) {
+    const updated = await database
+      .update(exportJobs)
+      .set({
+        status: result.status,
+        progress: result.progress,
+        checks: result.checks,
+        manifest: result.manifest ?? null,
+        zipKey: result.zipKey ?? null,
+        zipBytes: result.zipBytes ?? null,
+        zipChecksum: result.zipChecksum ?? null,
+        error: result.error ?? null,
+        resultKey: result.zipKey ? exportJobPaths(row.id).result : null,
+        startedAt: row.startedAt ?? toDate(result.startedAt),
+        completedAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(exportJobs.id, row.id))
+      .returning();
+    next = updated[0] ?? row;
+  }
+
+  if (result.files.length > 0) {
+    const existing = await database
+      .select({ id: exportFiles.id })
+      .from(exportFiles)
+      .where(eq(exportFiles.jobId, row.id));
+    if (existing.length !== result.files.length) {
+      await database.transaction(async (tx) => {
+        await tx.delete(exportFiles).where(eq(exportFiles.jobId, row.id));
+        if (result.files.length > 0) {
+          const manifestByPath = new Map(
+            (result.manifest?.files ?? []).map((file) => [file.path, file]),
+          );
+          await tx.insert(exportFiles).values(
+            result.files.map((file) => {
+              const manifestFile = manifestByPath.get(file.path);
+              return {
+                id: createId('expf'),
+                jobId: row.id,
+                path: file.path,
+                order: file.order,
+                storeId: manifestFile?.storeId ?? file.path.split('/')[0] ?? 'unknown',
+                targetId: manifestFile?.targetId ?? '',
+                locale: manifestFile?.locale ?? row.request.locale,
+                format: file.format,
+                width: file.width,
+                height: file.height,
+                byteSize: file.bytes,
+                checksum: file.checksum,
+              };
+            }),
+          );
+        }
+      });
+    }
+  }
+
+  return summary(next, result);
+}
+
+export async function listExportJobs(
+  userId: string,
+  filter: { projectId?: string; releaseId?: string },
+): Promise<ExportJobSummary[]> {
+  const database = await db();
+  const conditions = [eq(workspaceMembers.userId, userId)];
+  if (filter.releaseId) conditions.push(eq(exportJobs.releaseId, filter.releaseId));
+  if (filter.projectId) conditions.push(eq(exportJobs.projectId, filter.projectId));
+  const rows = await database
+    .select({ job: exportJobs })
+    .from(exportJobs)
+    .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, exportJobs.workspaceId))
+    .where(and(...conditions))
+    .orderBy(desc(exportJobs.createdAt))
+    .limit(25);
+  return Promise.all(rows.map((entry) => syncExportJob(entry.job)));
+}
+
+export async function getExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
+  const row = await requireExportAccess(userId, jobId);
+  return syncExportJob(row);
+}
+
+export async function cancelExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
+  const row = await requireExportAccess(userId, jobId);
+  if (row.status === 'completed') {
+    throw new ConflictError('This export already completed and cannot be cancelled.');
+  }
+  if (row.status === 'cancelled') return getExportJob(userId, jobId);
+
+  const database = await db();
+  await removeQueuedExport(jobId);
+  await putObject(exportJobPaths(jobId).cancel, Buffer.from('cancel\n'));
+  if (row.status === 'queued') {
+    const updated = await database
+      .update(exportJobs)
+      .set({
+        status: 'cancelled',
+        cancelRequested: true,
+        completedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(exportJobs.id, jobId))
+      .returning();
+    await deleteObject(exportJobPaths(jobId).zip).catch(() => undefined);
+    return summary(updated[0] ?? row);
+  }
+
+  const updated = await database
+    .update(exportJobs)
+    .set({ cancelRequested: true, updatedAt: new Date() })
+    .where(eq(exportJobs.id, jobId))
+    .returning();
+  return summary(updated[0] ?? row);
+}
+
+export async function retryExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
+  const row = await requireExportAccess(userId, jobId);
+  if (row.status === 'completed') {
+    throw new ConflictError('This export already completed.');
+  }
+  if (row.status === 'processing') {
+    throw new ConflictError('Wait for the current export attempt to stop before retrying.');
+  }
+  const paths = exportJobPaths(jobId);
+  await Promise.all([
+    deleteObject(paths.result).catch(() => undefined),
+    deleteObject(paths.cancel).catch(() => undefined),
+    deleteObject(paths.zip).catch(() => undefined),
+  ]);
+  const database = await db();
+  const updated = await database
+    .update(exportJobs)
+    .set({
+      status: 'queued',
+      progress: 0,
+      error: null,
+      cancelRequested: false,
+      completedAt: null,
+      startedAt: null,
+      manifest: null,
+      zipKey: null,
+      zipBytes: null,
+      zipChecksum: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(exportJobs.id, jobId))
+    .returning();
+  await enqueueExport(jobId);
+  const job = updated[0];
+  if (!job) throw new Error('Export job update returned no row.');
+  return summary(job);
+}
+
+export async function readExportZip(
+  userId: string,
+  jobId: string,
+): Promise<{ bytes: Buffer; filename: string }> {
+  const row = await requireExportAccess(userId, jobId);
+  const synced = await syncExportJob(row);
+  if (synced.status !== 'completed') {
+    throw new ConflictError('This export is not complete yet.');
+  }
+  const paths = exportJobPaths(jobId);
+  const bytes = await getObject(paths.zip);
+  const name = `${row.snapshot.projectName}-${row.snapshot.releaseVersion}-revision-${row.snapshot.revision}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return { bytes, filename: `${name || 'appora-export'}.zip` };
+}
+
+/** Deletes expired output while keeping the job index for audit history. */
+export async function pruneExpiredExports(now = new Date()): Promise<number> {
+  const database = await db();
+  const rows = await database
+    .select({ id: exportJobs.id, zipKey: exportJobs.zipKey })
+    .from(exportJobs)
+    .where(and(eq(exportJobs.status, 'completed'), lt(exportJobs.expiresAt, now)));
+  for (const row of rows) {
+    if (row.zipKey) await deleteObject(row.zipKey).catch(() => undefined);
+    await deleteObject(exportJobPaths(row.id).result).catch(() => undefined);
+    await database
+      .update(exportJobs)
+      .set({ zipKey: null, resultKey: null, updatedAt: new Date() })
+      .where(eq(exportJobs.id, row.id));
+  }
+  return rows.length;
+}
+
+/** Exposed for tests that need the parsed immutable snapshot. */
+export function parseSnapshot(value: unknown): ExportSnapshot {
+  const parsed = exportSnapshotSchema.safeParse(value);
+  if (!parsed.success) throw new ValidationError('Invalid export snapshot.', parsed.error.flatten());
+  return parsed.data;
+}

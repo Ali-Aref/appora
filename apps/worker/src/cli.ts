@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { RENDER_FONTS, RENDERER_VERSION } from '@appora/renderer';
 import { getFixture, goldenFixtureIds } from '@appora/test-fixtures';
-import { enqueueRenderJob } from './queue';
+import { runExportJob } from './export-runner';
+import { enqueueExportJob, enqueueRenderJob } from './queue';
 import { docsDir, goldenDir, webPublicFontDir } from './paths';
 import { closeRenderer, renderFixture, renderFixtureToFile } from './render';
 
@@ -30,6 +31,8 @@ Usage:
   pnpm --filter @appora/worker goldens
   pnpm --filter @appora/worker benchmark
   pnpm --filter @appora/worker queue:fixture <fixture>
+  pnpm --filter @appora/worker export:local <exportJobId>
+  pnpm --filter @appora/worker export:enqueue <exportJobId>
 
 Fixtures: phone, tablet, panorama, rtl, feature-matrix, benchmark
 `);
@@ -215,6 +218,29 @@ async function main(): Promise<void> {
         idempotencyKey: `s01-${fixtureId}-${Date.now()}`,
       });
       console.info(`[enqueue] job ${id} queued for fixture ${fixtureId}`);
+      break;
+    }
+    case 'export:local': {
+      const jobId = positionals[1];
+      if (!jobId) throw new Error('export:local requires an export job id.');
+      const result = await runExportJob(jobId);
+      console.info(
+        JSON.stringify({
+          jobId,
+          status: result.status,
+          files: result.completedFiles,
+          zipBytes: result.zipBytes ?? null,
+          error: result.error ?? null,
+        }),
+      );
+      if (result.status !== 'completed') process.exitCode = 1;
+      break;
+    }
+    case 'export:enqueue': {
+      const jobId = positionals[1];
+      if (!jobId) throw new Error('export:enqueue requires an export job id.');
+      const id = await enqueueExportJob(jobId);
+      console.info(`[enqueue] export job ${id} queued for ${jobId}`);
       break;
     }
     case 'help':

@@ -54,7 +54,7 @@ export default async function DashboardPage({
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="accent">Sprint 06</Badge>
+            <Badge variant="accent">Sprint 07</Badge>
             <span className="text-[11px] text-[var(--muted-foreground)]">
               Signed in as {user.email}
             </span>

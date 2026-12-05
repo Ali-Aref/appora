@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { chromium, type Browser } from 'playwright';
-import { PNG } from 'pngjs';
+import type { DesignDocument } from '@appora/design-document';
 import { getFixture } from '@appora/test-fixtures';
 import { RENDERER_VERSION, type RenderWarning } from '@appora/renderer';
 import { fixtureAssetDataUrls } from './assets';
@@ -27,6 +27,28 @@ export type WorkerRenderResult = {
   outPath?: string;
 };
 
+export type RenderDocumentResult = {
+  artboardIndex: number;
+  width: number;
+  height: number;
+  bytes: Buffer;
+  checksum: string;
+  renderMs: number;
+  totalMs: number;
+  warnings: RenderWarning[];
+  fonts: { family: string; weight: number }[];
+  jsHeapUsedBytes?: number;
+  rendererVersion: string;
+};
+
+export type RenderDocumentOptions = {
+  timeoutMs?: number;
+  /** Extra @font-face CSS for workspace-owned fonts. */
+  fontCss?: string;
+  format?: 'png' | 'jpeg';
+  quality?: number;
+};
+
 type BrowserPageResult = {
   dataUrl: string;
   width: number;
@@ -46,7 +68,13 @@ async function getBrowser(): Promise<Browser> {
   browserPromise = chromium
     .launch({
       headless: true,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      args: [
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+        // Bounded V8 heap per renderer process; the host process memory limit
+        // is also configured by APPORA_EXPORT_MEMORY_MB in the runner.
+        `--js-flags=--max-old-space-size=${process.env.APPORA_EXPORT_MEMORY_MB ?? 1024}`,
+      ],
       ...(process.env.APPORA_CHROMIUM_EXECUTABLE
         ? { executablePath: process.env.APPORA_CHROMIUM_EXECUTABLE }
         : {}),
@@ -70,47 +98,34 @@ export async function closeRenderer(): Promise<void> {
   }
 }
 
-function decodePng(dataUrl: string): Buffer {
-  const base64 = dataUrl.split(',')[1];
-  if (!base64) throw new Error('Renderer returned a malformed data URL.');
-  return Buffer.from(base64, 'base64');
-}
-
-function validatePng(bytes: Buffer, expectedWidth: number, expectedHeight: number): PNG {
-  const png = PNG.sync.read(bytes);
-  if (png.width !== expectedWidth || png.height !== expectedHeight) {
-    throw new Error(
-      `Rendered PNG is ${png.width}x${png.height}, expected ${expectedWidth}x${expectedHeight}.`,
-    );
-  }
-  return png;
+function decodeDataUrl(dataUrl: string): Buffer {
+  const separator = dataUrl.indexOf(',');
+  if (separator === -1) throw new Error('Renderer returned a malformed data URL.');
+  return Buffer.from(dataUrl.slice(separator + 1), 'base64');
 }
 
 /**
- * Renders a fixture with the same browser bundle the Next.js client imports.
- * The document, fonts and assets are all passed explicitly; nothing is fetched
- * from a user-controlled URL.
+ * Renders an arbitrary persisted document with the same browser bundle the
+ * Next.js client imports. The document, fonts and assets are all passed
+ * explicitly; nothing is fetched from a user-controlled URL.
  */
-export async function renderFixture(
-  fixtureId: string,
-  options: { artboardIndex?: number; timeoutMs?: number } = {},
-): Promise<WorkerRenderResult> {
+export async function renderDocument(
+  designDocument: DesignDocument,
+  artboardIndex: number,
+  assets: Record<string, string>,
+  options: RenderDocumentOptions = {},
+): Promise<RenderDocumentResult> {
   const env = getWorkerEnv();
-  const fixture = getFixture(fixtureId);
-  const artboardIndex = options.artboardIndex ?? fixture.defaultArtboardIndex;
-  const artboard = fixture.document.artboards[artboardIndex];
+  const artboard = designDocument.artboards[artboardIndex];
   if (!artboard) {
     throw new Error(
-      `Fixture "${fixtureId}" has no artboard ${artboardIndex}. Available: ${fixture.document.artboards.length}.`,
+      `Document "${designDocument.id}" has no artboard ${artboardIndex}. Available: ${designDocument.artboards.length}.`,
     );
   }
 
   const started = performance.now();
-  const [bundle, fontCss, assets] = await Promise.all([
-    getRendererBrowserBundle(),
-    getWorkerFontCss(),
-    fixtureAssetDataUrls(fixture.assetIds),
-  ]);
+  const [bundle, fontCss] = await Promise.all([getRendererBrowserBundle(), getWorkerFontCss()]);
+  const extraFontCss = options.fontCss ? `\n\n${options.fontCss}` : '';
 
   const browser = await getBrowser();
   const context = await browser.newContext({
@@ -124,7 +139,7 @@ export async function renderFixture(
     await page.setContent(
       '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#ffffff}</style></head><body><canvas id="render-target"></canvas></body></html>',
     );
-    await page.addStyleTag({ content: fontCss });
+    await page.addStyleTag({ content: `${fontCss}${extraFontCss}` });
     await page.addScriptTag({ content: bundle });
 
     const renderResult = (await page.evaluate(
@@ -133,6 +148,8 @@ export async function renderFixture(
         artboardIndex: number;
         assets: Record<string, string>;
         scale: number;
+        format: 'png' | 'jpeg';
+        quality: number;
       }) => {
         const api = (
           window as unknown as {
@@ -143,23 +160,27 @@ export async function renderFixture(
         return api.render(payload);
       },
       {
-        document: fixture.document,
+        document: designDocument,
         artboardIndex,
         assets,
         scale: 1,
+        format: options.format ?? 'png',
+        quality: options.quality ?? 0.9,
       },
     )) as BrowserPageResult;
 
-    const bytes = decodePng(renderResult.dataUrl);
-    const png = validatePng(bytes, artboard.width, artboard.height);
+    const bytes = decodeDataUrl(renderResult.dataUrl);
+    if (renderResult.width !== artboard.width || renderResult.height !== artboard.height) {
+      throw new Error(
+        `Rendered image is ${renderResult.width}x${renderResult.height}, expected ${artboard.width}x${artboard.height}.`,
+      );
+    }
 
     return {
-      fixtureId,
       artboardIndex,
-      width: png.width,
-      height: png.height,
+      width: renderResult.width,
+      height: renderResult.height,
       bytes,
-      pngBytes: bytes.byteLength,
       checksum: createHash('sha256').update(bytes).digest('hex'),
       renderMs: renderResult.renderMs,
       totalMs: performance.now() - started,
@@ -172,6 +193,34 @@ export async function renderFixture(
     await page.close().catch(() => undefined);
     await context.close().catch(() => undefined);
   }
+}
+
+export async function renderFixture(
+  fixtureId: string,
+  options: { artboardIndex?: number; timeoutMs?: number } = {},
+): Promise<WorkerRenderResult> {
+  const fixture = getFixture(fixtureId);
+  const artboardIndex = options.artboardIndex ?? fixture.defaultArtboardIndex;
+  const assets = await fixtureAssetDataUrls(fixture.assetIds);
+  const result = await renderDocument(fixture.document, artboardIndex, assets, {
+    timeoutMs: options.timeoutMs,
+    format: 'png',
+  });
+  return {
+    fixtureId,
+    artboardIndex: result.artboardIndex,
+    width: result.width,
+    height: result.height,
+    bytes: result.bytes,
+    pngBytes: result.bytes.byteLength,
+    checksum: result.checksum,
+    renderMs: result.renderMs,
+    totalMs: result.totalMs,
+    warnings: result.warnings,
+    fonts: result.fonts,
+    jsHeapUsedBytes: result.jsHeapUsedBytes,
+    rendererVersion: result.rendererVersion,
+  };
 }
 
 export async function renderFixtureToFile(

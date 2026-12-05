@@ -1,4 +1,11 @@
 import type { BrandTokens, DesignDocument } from '@appora/design-document';
+import type {
+  ExportJobStatus,
+  ExportManifest,
+  ExportRequest,
+  ExportSnapshot,
+  ExportValidationResult,
+} from '@appora/export-core';
 import type { AppPlatform, WorkspaceRole } from '@appora/contracts';
 import {
   boolean,
@@ -301,6 +308,79 @@ export const fontAssets = pgTable(
   (table) => [index('font_assets_workspace_idx').on(table.workspaceId)],
 );
 
+export const exportJobs = pgTable(
+  'export_jobs',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id, { onDelete: 'cascade' }),
+    revisionId: text('revision_id')
+      .notNull()
+      .references(() => designRevisions.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    status: text('status').$type<ExportJobStatus>().notNull().default('queued'),
+    progress: integer('progress').notNull().default(0),
+    request: jsonb('request').$type<ExportRequest>().notNull(),
+    snapshot: jsonb('snapshot').$type<ExportSnapshot>().notNull(),
+    specificationVersions: jsonb('specification_versions').$type<string[]>().notNull().default([]),
+    fileCount: integer('file_count').notNull().default(0),
+    checks: jsonb('checks').$type<ExportValidationResult>(),
+    manifest: jsonb('manifest').$type<ExportManifest>(),
+    resultKey: text('result_key'),
+    zipKey: text('zip_key'),
+    zipBytes: integer('zip_bytes'),
+    zipChecksum: text('zip_checksum'),
+    error: text('error'),
+    cancelRequested: boolean('cancel_requested').notNull().default(false),
+    idempotencyKey: text('idempotency_key'),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('export_jobs_workspace_idx').on(table.workspaceId),
+    index('export_jobs_project_idx').on(table.projectId),
+    index('export_jobs_release_idx').on(table.releaseId),
+    index('export_jobs_status_idx').on(table.status),
+    uniqueIndex('export_jobs_idempotency_unique').on(table.workspaceId, table.idempotencyKey),
+  ],
+);
+
+export const exportFiles = pgTable(
+  'export_files',
+  {
+    id: text('id').primaryKey(),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => exportJobs.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    order: integer('order').notNull(),
+    storeId: text('store_id').notNull(),
+    targetId: text('target_id').notNull(),
+    locale: text('locale').notNull(),
+    format: text('format').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    checksum: text('checksum').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('export_files_job_path_unique').on(table.jobId, table.path),
+    index('export_files_job_idx').on(table.jobId),
+  ],
+);
+
 export const schemaMigrations = pgTable('schema_migrations', {
   version: integer('version').primaryKey(),
   appliedAt: timestamp('applied_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
@@ -320,3 +400,5 @@ export type TemplateVersionRow = typeof templateVersions.$inferSelect;
 export type TemplateFavoriteRow = typeof templateFavorites.$inferSelect;
 export type BrandKitRow = typeof brandKits.$inferSelect;
 export type FontAssetRow = typeof fontAssets.$inferSelect;
+export type ExportJobRow = typeof exportJobs.$inferSelect;
+export type ExportFileRow = typeof exportFiles.$inferSelect;

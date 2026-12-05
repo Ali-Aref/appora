@@ -111,7 +111,7 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
             Inspector
           </p>
           <Badge variant="outline">
-            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 05'}
+            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 07'}
           </Badge>
         </div>
       </div>
