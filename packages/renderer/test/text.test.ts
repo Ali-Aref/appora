@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { detectDirection, wrapText } from '../src/text';
+import {
+  detectDirection,
+  detectScript,
+  estimateCharacterWidth,
+  fontStackForText,
+  wrapText,
+} from '../src/text';
 
 const monospace = (charWidth: number) => (text: string) => [...text].length * charWidth;
 
@@ -51,5 +57,26 @@ describe('wrapText', () => {
     expect(result.lines.join(' ').replace(/\s+/g, ' ').trim()).toBe(
       'درآمد خود را هوشمندانه مدیریت کنید',
     );
+  });
+
+  it('detects scripts and appends the pinned Arabic fallback without replacing the design family', () => {
+    expect(detectScript('Hello 2026')).toBe('latin');
+    expect(detectScript('سلام دنیا')).toBe('arabic');
+    expect(detectScript('עיצוב חכם')).toBe('hebrew');
+    expect(detectScript('Hello سلام')).toBe('mixed');
+    expect(fontStackForText('Inter', 'سلام دنیا')).toBe('"Inter", "Noto Sans Arabic", sans-serif');
+    expect(fontStackForText('Inter', 'Hello')).toBe('"Inter", sans-serif');
+  });
+
+  it('uses wider estimates for Arabic and CJK than Latin', () => {
+    expect(estimateCharacterWidth('سلام', 40)).toBeGreaterThan(estimateCharacterWidth('Hello', 40));
+    expect(estimateCharacterWidth('漢字', 40)).toBeGreaterThan(estimateCharacterWidth('سلام', 40));
+  });
+
+  it('keeps Pashto and mixed bidi tokens in logical order while wrapping', () => {
+    const text = 'د خپل کار حسابونه په اسانه وساتئ ۲۰۲۶ · ۴۹٬۹۰۰ تومان';
+    const result = wrapText(text, 160, monospace(10));
+    expect(result.lines.length).toBeGreaterThan(1);
+    expect(result.lines.join(' ').replace(/\s+/g, ' ').trim()).toBe(text);
   });
 });

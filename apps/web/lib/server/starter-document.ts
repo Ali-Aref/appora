@@ -71,6 +71,7 @@ export function createStarterDocument(input: {
             bindings: { fill: 'accent', radius: 'pill' },
           }),
           makeText('layer_badge_text', 'Badge text', {
+            stringId: 'starter-badge',
             text: 'STARTER LAYOUT',
             width: 300,
             fontSize: 26,
@@ -82,6 +83,7 @@ export function createStarterDocument(input: {
             bindings: { color: 'muted', typography: 'label' },
           }),
           makeText('layer_headline', 'Headline', {
+            stringId: 'starter-headline',
             text: 'Your app,\nbeautifully presented.',
             width: 1098,
             fontSize: 116,
@@ -94,6 +96,7 @@ export function createStarterDocument(input: {
             bindings: { color: 'text', typography: 'display' },
           }),
           makeText('layer_subtitle', 'Subtitle', {
+            stringId: 'starter-subtitle',
             text: 'This is a real, editable starter project. Replace the sample capture, change the copy and make the design yours.',
             width: 930,
             fontSize: 40,
@@ -136,6 +139,22 @@ export function createStarterDocument(input: {
       radius: {},
       gradients: {},
       styles: {},
+    },
+    localization: {
+      sourceLocale: 'en-US',
+      locales: [
+        {
+          id: 'en-US',
+          name: 'English',
+          nativeName: 'English',
+          direction: 'ltr',
+          enabled: true,
+          mirrorLayout: false,
+          storeLocales: { 'apple-app-store': 'en-US', 'google-play': 'en-US' },
+        },
+      ],
+      glossary: [],
+      fallback: 'source',
     },
     captureSlots: [
       {

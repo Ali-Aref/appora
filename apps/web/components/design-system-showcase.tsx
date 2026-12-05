@@ -401,7 +401,7 @@ manifest.json`}
               </pre>
             </PanelBody>
             <PanelFooter>
-              <Badge variant="accent">Sprint 07</Badge>
+              <Badge variant="accent">Sprint 08</Badge>
               <span className="text-xs text-[var(--muted-foreground)]">Not implemented yet</span>
             </PanelFooter>
           </Panel>

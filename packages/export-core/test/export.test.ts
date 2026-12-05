@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   createArtboard,
   createEmptyDocument,
+  makeText,
   solid,
   type DesignDocument,
 } from '@appora/design-document';
-import {
-  APPLE_APP_STORE_2026_12,
-  GOOGLE_PLAY_2026_12,
-  getStoreTarget,
-} from '@appora/store-specs';
+import { defaultLocaleDefinition } from '@appora/localization-core';
+import { APPLE_APP_STORE_2026_12, GOOGLE_PLAY_2026_12, getStoreTarget } from '@appora/store-specs';
 import {
   buildExportPlan,
   buildManifest,
@@ -344,5 +342,114 @@ describe('manifest and zip', () => {
     ]);
     expect(new TextDecoder().decode(zip.slice(0, 4))).toBe('PK\u0003\u0004');
     expect(zip.length).toBeGreaterThan(30);
+  });
+});
+
+describe('localized export planning and validation', () => {
+  function localizedScreens(): DesignDocument {
+    const document = documentWithScreens(6, { width: 1290, height: 2796 });
+    document.artboards[0]!.layers.push(
+      makeText('text_headline', 'Headline', {
+        stringId: 'headline',
+        text: 'Your app, beautifully presented.',
+        width: 900,
+        height: 160,
+        fontSize: 72,
+      }),
+    );
+    document.localization = {
+      sourceLocale: 'en-US',
+      locales: [
+        defaultLocaleDefinition('en-US'),
+        defaultLocaleDefinition('de-DE'),
+        defaultLocaleDefinition('fa-IR'),
+      ],
+      glossary: [],
+      fallback: 'source',
+    };
+    document.strings = [
+      {
+        id: 'str_de',
+        key: 'headline',
+        value: 'Deine App, wunderschön präsentiert.',
+        locale: 'de-DE',
+        direction: 'ltr',
+        status: 'reviewed',
+      },
+      {
+        id: 'str_fa',
+        key: 'headline',
+        value: 'برنامه شما، زیبا ارائه شده است.',
+        locale: 'fa-IR',
+        direction: 'rtl',
+        status: 'reviewed',
+      },
+    ];
+    return document;
+  }
+
+  it('renders six artboards for three devices and three locales into 54 unique paths', () => {
+    const document = localizedScreens();
+    const input = snapshot(document, [
+      applePhone.target.id,
+      googlePhone.target.id,
+      googleTablet.target.id,
+    ]);
+    input.request.locales = ['en-US', 'de-DE', 'fa-IR'];
+    const plan = buildExportPlan(input);
+    expect(plan).toHaveLength(54);
+    expect(new Set(plan.map((item) => item.path)).size).toBe(54);
+    expect(plan[0]).toMatchObject({
+      order: 1,
+      locale: 'en-US',
+      storeLocale: 'en-US',
+      artboardIndex: 0,
+      targetId: applePhone.target.id,
+    });
+    expect(plan[6]).toMatchObject({ locale: 'de-DE', storeLocale: 'de-DE' });
+    expect(plan[12]).toMatchObject({ locale: 'fa-IR', storeLocale: 'fa-IR' });
+    expect(plan.some((item) => item.path.startsWith('apple-app-store/de-DE/'))).toBe(true);
+    expect(plan.some((item) => item.path.startsWith('google-play/fa-IR/'))).toBe(true);
+  });
+
+  it('uses store-specific locale mappings in the physical folder', () => {
+    const document = localizedScreens();
+    const mapping = document.localization.locales.find((locale) => locale.id === 'de-DE')!;
+    mapping.storeLocales = { 'apple-app-store': 'de-DE', 'google-play': 'de-DE' };
+    const input = snapshot(document, [applePhone.target.id]);
+    input.request.locales = ['de-DE'];
+    const plan = buildExportPlan(input);
+    expect(plan[0]?.path).toBe(
+      'apple-app-store/de-DE/iphone-dynamic-island-medium/01-screen-1.png',
+    );
+  });
+
+  it('warns about missing translations and blocks missing required localized captures', () => {
+    const document = localizedScreens();
+    document.strings = document.strings.filter((row) => row.locale !== 'de-DE');
+    document.captureSlots.push({
+      id: 'slot_de_required',
+      artboardId: document.artboards[0]!.id,
+      name: 'German dashboard',
+      assetIds: [],
+      platform: 'universal',
+      locale: 'de-DE',
+      required: true,
+    });
+    const input = snapshot(document, [applePhone.target.id, googlePhone.target.id]);
+    input.request.locales = ['de-DE'];
+    const result = validateExportInput({
+      document,
+      assets: [],
+      fonts: [],
+      request: input.request,
+      targets: input.targets,
+      specifications: input.specifications,
+      appPlatform: 'universal',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.code)).toEqual(
+      expect.arrayContaining(['TRANSLATION_MISSING', 'CAPTURE_MISSING']),
+    );
   });
 });

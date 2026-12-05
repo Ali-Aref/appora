@@ -1,4 +1,11 @@
-import { SCHEMA_VERSION, linearGradient, makeShape, makeText, solid } from '../src';
+import {
+  SCHEMA_VERSION,
+  createLocalizationConfig,
+  linearGradient,
+  makeShape,
+  makeText,
+  solid,
+} from '../src';
 
 /** Minimal representative document used only to test the schema itself. */
 export const phoneFixture = {
@@ -43,6 +50,7 @@ export const phoneFixture = {
       ],
     },
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],

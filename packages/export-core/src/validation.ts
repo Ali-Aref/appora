@@ -1,11 +1,17 @@
 import {
   collectAssetIds,
   collectFontRequirements,
+  storeLocaleFor,
   walkLayers,
   type Artboard,
   type Paint,
   type TextLayer,
 } from '@appora/design-document';
+import {
+  findLocale,
+  resolveLocalizedDocument,
+  validateLocalization,
+} from '@appora/localization-core';
 import {
   captureSlotsForArtboard,
   estimateTextBlockHeight,
@@ -20,6 +26,7 @@ import {
 import {
   buildExportPlan,
   countPlan,
+  requestedLocales,
   resolveExportFormat,
   selectedFeatureGraphicArtboard,
 } from './plan';
@@ -30,7 +37,13 @@ import type {
   ExportValidationResult,
 } from './types';
 
-const BUILTIN_FONT_FAMILIES = new Set(['Inter', 'Noto Sans Arabic', 'Arial', 'Helvetica', 'sans-serif']);
+const BUILTIN_FONT_FAMILIES = new Set([
+  'Inter',
+  'Noto Sans Arabic',
+  'Arial',
+  'Helvetica',
+  'sans-serif',
+]);
 
 const SEVERITY_ORDER: Record<ExportSeverity, number> = { blocker: 0, warning: 1, note: 2 };
 
@@ -41,9 +54,7 @@ export function paintHasAlpha(paint: Paint): boolean {
 
 export function colorHasAlpha(color: string): boolean {
   const value = color.trim();
-  const rgba = value.match(
-    /^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/i,
-  );
+  const rgba = value.match(/^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/i);
   if (rgba) return Number.parseFloat(rgba[1] ?? '1') < 1;
   if (/^#[0-9a-f]{4}$/i.test(value)) return value[4]?.toLowerCase() !== 'f';
   if (/^#[0-9a-f]{8}$/i.test(value)) return value.slice(7).toLowerCase() !== 'ff';
@@ -75,11 +86,7 @@ function textOverflowIssue(layer: TextLayer): string | null {
   return `Text layer "${layer.name}" overflows its fixed box. Enable shrink-to-fit or shorten the copy.`;
 }
 
-function checkArtboardIssue(
-  issues: ExportIssue[],
-  target: StoreTarget,
-  artboard: Artboard,
-): void {
+function checkArtboardIssue(issues: ExportIssue[], target: StoreTarget, artboard: Artboard): void {
   const size: PixelSize = { width: artboard.width, height: artboard.height };
   const check = checkTargetSize(target, size);
   if (!check.ok) {
@@ -122,6 +129,11 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
     issue(issues, 'blocker', 'TARGET_MISSING', 'Select at least one store target.');
   }
 
+  const locales = requestedLocales(request);
+  if (new Set(locales).size !== locales.length) {
+    issue(issues, 'blocker', 'LOCALE_DUPLICATED', 'Each locale can be requested only once.');
+  }
+
   const plan = buildExportPlan({
     document: input.document,
     request,
@@ -141,13 +153,49 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
     issue(issues, 'blocker', 'PLAN_EMPTY', 'The selected targets produce no output files.');
   }
 
+  // Two requested locales must never collapse into the same physical store
+  // folder; that would silently overwrite one language with another.
+  for (const snapshot of input.targets) {
+    const folders = new Map<string, string>();
+    for (const locale of locales) {
+      const storeLocale = storeLocaleFor(
+        findLocale(input.document, locale),
+        snapshot.target.storeId,
+        locale,
+      );
+      const existing = folders.get(storeLocale);
+      if (existing) {
+        issue(
+          issues,
+          'blocker',
+          'LOCALE_FOLDER_DUPLICATED',
+          `${existing} and ${locale} both map to the ${storeLocale} folder for ${snapshot.storeName}. Choose distinct store locales.`,
+          {
+            targetId: snapshot.target.id,
+            storeId: snapshot.target.storeId,
+            locale,
+            storeLocale,
+          },
+        );
+      } else {
+        folders.set(storeLocale, locale);
+      }
+    }
+  }
+
   const referenced = new Set(collectAssetIds(input.document));
   const availableAssets = new Map(input.assets.map((asset) => [asset.id, asset]));
   for (const assetId of referenced) {
     if (!availableAssets.has(assetId)) {
-      issue(issues, 'blocker', 'ASSET_MISSING', `A referenced capture or image is no longer available (${assetId}).`, {
-        assetId,
-      });
+      issue(
+        issues,
+        'blocker',
+        'ASSET_MISSING',
+        `A referenced capture or image is no longer available (${assetId}).`,
+        {
+          assetId,
+        },
+      );
     }
   }
 
@@ -172,44 +220,13 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
             'blocker',
             'TRANSPARENT_BACKGROUND',
             `${artboard.name}: the background has transparency, but ${snapshot.storeName} does not accept alpha channels.`,
-            { targetId: snapshot.target.id, storeId: snapshot.target.storeId, artboardId: artboard.id },
+            {
+              targetId: snapshot.target.id,
+              storeId: snapshot.target.storeId,
+              artboardId: artboard.id,
+            },
           );
         }
-      }
-    }
-
-    walkLayers(artboard.layers, (layer) => {
-      if (layer.type === 'text') {
-        const message = textOverflowIssue(layer);
-        if (message) {
-          issue(issues, 'warning', 'TEXT_OVERFLOW', `${artboard.name}: ${message}`, {
-            artboardId: artboard.id,
-            layerId: layer.id,
-          });
-        }
-      }
-    });
-
-    for (const slot of captureSlotsForArtboard(input.document, artboard)) {
-      const resolution = resolveSemanticCapture(input.document, artboard, {
-        platform: slot.platform,
-        family: slot.family ?? 'any',
-        locale: slot.locale,
-        semanticKey: slot.semanticKey,
-      });
-      if (resolution.status === 'matched') continue;
-      if (slot.required) {
-        issue(
-          issues,
-          'blocker',
-          'CAPTURE_MISSING',
-          `${artboard.name}: ${resolution.message} This capture is marked required.`,
-          { artboardId: artboard.id },
-        );
-      } else {
-        issue(issues, 'warning', 'CAPTURE_UNASSIGNED', `${artboard.name}: ${resolution.message}`, {
-          artboardId: artboard.id,
-        });
       }
     }
 
@@ -233,55 +250,111 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
     }
   }
 
+  for (const locale of locales) {
+    const localized = resolveLocalizedDocument(input.document, locale, {
+      translate: locale !== input.document.localization.sourceLocale,
+    });
+    for (const { artboard } of screenshotArtboards) {
+      const localizedArtboard =
+        localized.document.artboards.find((entry) => entry.id === artboard.id) ?? artboard;
+      const suffix = locales.length > 1 ? ` [${locale}]` : '';
+
+      walkLayers(localizedArtboard.layers, (layer) => {
+        if (layer.type === 'text') {
+          const message = textOverflowIssue(layer);
+          if (message) {
+            issue(issues, 'warning', 'TEXT_OVERFLOW', `${artboard.name}${suffix}: ${message}`, {
+              artboardId: artboard.id,
+              layerId: layer.id,
+              locale,
+            });
+          }
+        }
+      });
+
+      for (const slot of captureSlotsForArtboard(localized.document, localizedArtboard)) {
+        if (slot.locale !== undefined && slot.locale !== locale) continue;
+        const resolution = resolveSemanticCapture(localized.document, localizedArtboard, {
+          platform: slot.platform,
+          family: slot.family ?? 'any',
+          locale: slot.locale ?? locale,
+          semanticKey: slot.semanticKey,
+        });
+        if (resolution.status === 'matched') continue;
+        if (slot.required) {
+          issue(
+            issues,
+            'blocker',
+            'CAPTURE_MISSING',
+            `${artboard.name}${suffix}: ${resolution.message} This capture is marked required.`,
+            { artboardId: artboard.id, locale, slotId: slot.id },
+          );
+        } else {
+          issue(
+            issues,
+            'warning',
+            'CAPTURE_UNASSIGNED',
+            `${artboard.name}${suffix}: ${resolution.message}`,
+            { artboardId: artboard.id, locale, slotId: slot.id },
+          );
+        }
+      }
+    }
+  }
+
   for (const snapshot of input.targets) {
     const target = snapshot.target;
-    const planned = counts.perTarget[target.id] ?? 0;
-    if (planned === 0) {
-      if (target.required) {
+    const plannedTotal = counts.perTarget[target.id] ?? 0;
+    for (const locale of locales) {
+      const planned = counts.perTargetLocale[target.id]?.[locale] ?? 0;
+      const suffix = locales.length > 1 ? ` [${locale}]` : '';
+      if (planned === 0) {
+        if (target.required) {
+          issue(
+            issues,
+            'blocker',
+            'TARGET_REQUIRED',
+            `${target.label}${suffix} is required for ${snapshot.storeName}, but no screenshot is selected for it.`,
+            { targetId: target.id, storeId: target.storeId, locale },
+          );
+        } else if (plannedTotal === 0) {
+          issue(
+            issues,
+            'note',
+            'TARGET_EMPTY',
+            `${target.label} has no selected screenshots and will be skipped.`,
+            { targetId: target.id, storeId: target.storeId, locale },
+          );
+        }
+        continue;
+      }
+      if (planned < target.count.min) {
         issue(
           issues,
           'blocker',
-          'TARGET_REQUIRED',
-          `${target.label} is required for ${snapshot.storeName}, but no screenshot is selected for it.`,
-          { targetId: target.id, storeId: target.storeId },
+          'TARGET_COUNT_TOO_LOW',
+          `${target.label}${suffix}: ${planned} screenshot${planned === 1 ? '' : 's'} selected, but at least ${target.count.min} are required.`,
+          { targetId: target.id, storeId: target.storeId, locale },
         );
-      } else {
+      }
+      if (planned > target.count.max) {
+        issue(
+          issues,
+          'blocker',
+          'TARGET_COUNT_TOO_HIGH',
+          `${target.label}${suffix}: ${planned} screenshots selected, but at most ${target.count.max} are allowed.`,
+          { targetId: target.id, storeId: target.storeId, locale },
+        );
+      }
+      if (target.count.recommended && planned < target.count.recommended) {
         issue(
           issues,
           'note',
-          'TARGET_EMPTY',
-          `${target.label} has no selected screenshots and will be skipped.`,
-          { targetId: target.id, storeId: target.storeId },
+          'TARGET_COUNT_RECOMMENDED',
+          `${target.label}${suffix}: ${target.count.recommended} screenshots are recommended for promotional placements.`,
+          { targetId: target.id, storeId: target.storeId, locale },
         );
       }
-      continue;
-    }
-    if (planned < target.count.min) {
-      issue(
-        issues,
-        'blocker',
-        'TARGET_COUNT_TOO_LOW',
-        `${target.label}: ${planned} screenshot${planned === 1 ? '' : 's'} selected, but at least ${target.count.min} are required.`,
-        { targetId: target.id, storeId: target.storeId },
-      );
-    }
-    if (planned > target.count.max) {
-      issue(
-        issues,
-        'blocker',
-        'TARGET_COUNT_TOO_HIGH',
-        `${target.label}: ${planned} screenshots selected, but at most ${target.count.max} are allowed.`,
-        { targetId: target.id, storeId: target.storeId },
-      );
-    }
-    if (target.count.recommended && planned < target.count.recommended) {
-      issue(
-        issues,
-        'note',
-        'TARGET_COUNT_RECOMMENDED',
-        `${target.label}: ${target.count.recommended} screenshots are recommended for promotional placements.`,
-        { targetId: target.id, storeId: target.storeId },
-      );
     }
 
     const format = resolveExportFormat(request, target);
@@ -338,7 +411,10 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
       );
       const expected = specification?.featureGraphic;
       if (expected) {
-        if (feature.artboard.width !== expected.width || feature.artboard.height !== expected.height) {
+        if (
+          feature.artboard.width !== expected.width ||
+          feature.artboard.height !== expected.height
+        ) {
           issue(
             issues,
             'blocker',
@@ -359,7 +435,12 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
         const featureFormat =
           request.format === 'auto' ? (expected.formats[0] ?? 'png') : request.format;
         if (!expected.formats.includes(featureFormat)) {
-          issue(issues, 'blocker', 'FEATURE_GRAPHIC_FORMAT', 'The selected format is not accepted for feature graphics.');
+          issue(
+            issues,
+            'blocker',
+            'FEATURE_GRAPHIC_FORMAT',
+            'The selected format is not accepted for feature graphics.',
+          );
         }
       }
     }
@@ -370,6 +451,19 @@ export function validateExportInput(input: ExportValidationInput): ExportValidat
       'FEATURE_GRAPHIC_RECOMMENDED',
       'Google Play requires a feature graphic to publish a store listing. Enable it and add a 1024×500 artboard.',
     );
+  }
+
+  const localization = validateLocalization(input.document, locales);
+  for (const entry of localization.issues) {
+    if (entry.code === 'CAPTURE_LOCALE_MISSING') continue;
+    if (entry.code === 'LOCALE_DUPLICATED') continue;
+    issue(issues, entry.severity, entry.code, entry.message, {
+      ...(entry.locale ? { locale: entry.locale } : {}),
+      ...(entry.artboardId ? { artboardId: entry.artboardId } : {}),
+      ...(entry.layerId ? { layerId: entry.layerId } : {}),
+      ...(entry.stringKey ? { stringKey: entry.stringKey } : {}),
+      ...(entry.slotId ? { slotId: entry.slotId } : {}),
+    });
   }
 
   for (const asset of input.assets) {

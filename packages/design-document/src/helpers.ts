@@ -3,6 +3,7 @@ import {
   type Artboard,
   type DesignDocument,
   type Layer,
+  type LocalizationConfig,
   type ShapeLayer,
   type TextLayer,
 } from './schema';
@@ -17,6 +18,11 @@ export function createId(prefix: string): string {
 
 export function solid(color: string) {
   return { type: 'solid' as const, color };
+}
+
+/** Fresh default localization settings for document literals and new projects. */
+export function createLocalizationConfig(): LocalizationConfig {
+  return { sourceLocale: 'en-US', locales: [], glossary: [], fallback: 'source' };
 }
 
 export function linearGradient(
@@ -147,6 +153,7 @@ export function createEmptyDocument(name = 'Untitled screenshot'): DesignDocumen
     ],
     sharedLayers: [],
     tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
+    localization: createLocalizationConfig(),
     captureSlots: [],
     strings: [],
     variants: [],

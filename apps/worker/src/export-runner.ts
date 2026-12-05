@@ -3,6 +3,7 @@ import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises
 import { dirname, resolve } from 'node:path';
 import { collectAssetIds, type DesignDocument } from '@appora/design-document';
 import { resolveArtboardLayout, resolveResponsiveLayer } from '@appora/editor-core';
+import { resolveLocalizedDocument } from '@appora/localization-core';
 import {
   buildExportPlan,
   buildManifest,
@@ -125,7 +126,8 @@ function documentForItem(
   snapshot: ExportSnapshot,
   item: ExportPlanItem,
 ): { document: DesignDocument; artboardIndex: number } {
-  const document = structuredClone(snapshot.document);
+  const localized = resolveLocalizedDocument(snapshot.document, item.locale);
+  const document = localized.document;
   const artboard = document.artboards[item.artboardIndex];
   if (!artboard) throw new Error(`Artboard ${item.artboardIndex} is missing from the snapshot.`);
 
@@ -143,7 +145,7 @@ function documentForItem(
   if (source.width !== target.width || source.height !== target.height) {
     const resolved = resolveArtboardLayout(artboard, target);
     document.artboards[item.artboardIndex] = resolved.artboard;
-    document.sharedLayers = snapshot.document.sharedLayers.map((layer) =>
+    document.sharedLayers = document.sharedLayers.map((layer) =>
       resolveResponsiveLayer(layer, source, target),
     );
   }
@@ -185,9 +187,7 @@ async function validateAndEncode(
 
 function maxBytesFor(snapshot: ExportSnapshot, item: ExportPlanItem): number {
   if (item.kind === 'feature-graphic') {
-    const specification = snapshot.specifications.find(
-      (entry) => entry.storeId === 'google-play',
-    );
+    const specification = snapshot.specifications.find((entry) => entry.storeId === 'google-play');
     return (
       (specification && getStoreSpecification(specification.id)?.featureGraphic?.maxBytes) ??
       15 * 1024 * 1024

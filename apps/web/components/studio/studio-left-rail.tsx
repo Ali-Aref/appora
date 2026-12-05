@@ -22,6 +22,7 @@ import {
   EyeOff,
   Frame,
   Image as ImageIcon,
+  Languages,
   Palette,
   Plus,
   Trash2,
@@ -35,12 +36,14 @@ import { useStudio, useStudioStore } from './studio-provider';
 import { LayerList } from './layer-list';
 import { ArtboardThumbnail } from './artboard-thumbnail';
 import { StudioBrandPanel } from './studio-brand-panel';
+import { StudioLocalizationPanel } from './studio-localization-panel';
 
 const tabs = [
   { id: 'assets', label: 'Assets', icon: ImageIcon },
   { id: 'layers', label: 'Layers', icon: Box },
   { id: 'devices', label: 'Devices', icon: Frame },
   { id: 'brand', label: 'Brand', icon: Palette },
+  { id: 'locales', label: 'Locale', icon: Languages },
 ] as const;
 
 type TabId = (typeof tabs)[number]['id'];
@@ -104,6 +107,7 @@ export function StudioLeftRail() {
       {tab === 'layers' ? <LayerList /> : null}
       {tab === 'devices' ? <DevicesPanel /> : null}
       {tab === 'brand' ? <StudioBrandPanel /> : null}
+      {tab === 'locales' ? <StudioLocalizationPanel /> : null}
       {tab === 'assets' ? (
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
           <PanelTitle className="text-xs">

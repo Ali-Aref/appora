@@ -1,3 +1,4 @@
+import { requestedLocales } from './plan';
 import type {
   ExportFileResult,
   ExportManifest,
@@ -27,6 +28,7 @@ export function buildManifest(
       targetLabel: item.targetLabel,
       deviceClass: item.deviceClass,
       locale: item.locale,
+      storeLocale: item.storeLocale,
       artboardId: item.artboardId,
       artboardName: item.artboardName,
       width: result.width,
@@ -47,6 +49,7 @@ export function buildManifest(
     createdAt: snapshot.createdAt,
     rendererVersion,
     locale: snapshot.request.locale,
+    locales: requestedLocales(snapshot.request),
     specifications: snapshot.specifications,
     files: entries,
     notes: [

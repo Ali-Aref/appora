@@ -1,5 +1,6 @@
 import {
   SCHEMA_VERSION,
+  createLocalizationConfig,
   linearGradient,
   makeShape,
   makeText,
@@ -276,6 +277,7 @@ function buildDocument(definition: DefinitionInput): DesignDocument {
     revision: 1,
     name: definition.name,
     artboards,
+    localization: createLocalizationConfig(),
     sharedLayers: [],
     tokens,
     captureSlots: artboards.map((artboard, index) => ({

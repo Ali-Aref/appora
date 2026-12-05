@@ -1,12 +1,15 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createArtboard, createEmptyDocument, solid, makeShape } from '@appora/design-document';
 import {
-  APPLE_APP_STORE_2026_12,
-  GOOGLE_PLAY_2026_12,
-  getStoreTarget,
-} from '@appora/store-specs';
+  createArtboard,
+  createEmptyDocument,
+  makeShape,
+  makeText,
+  solid,
+} from '@appora/design-document';
+import { defaultLocaleDefinition } from '@appora/localization-core';
+import { APPLE_APP_STORE_2026_12, GOOGLE_PLAY_2026_12, getStoreTarget } from '@appora/store-specs';
 import type { ExportSnapshot, ExportTargetSnapshot } from '@appora/export-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportJobDir } from '../src/paths';
@@ -132,5 +135,52 @@ describe('export runner', () => {
     expect(result.status).toBe('cancelled');
     expect(result.files).toHaveLength(0);
     await expect(readFile(join(exportJobDir(jobId), 'export.zip'))).rejects.toThrow();
+  });
+
+  it('renders device × locale combinations with translated RTL text and mapped folders', async () => {
+    const snapshot = makeSnapshot();
+    const jobId = 'exp_worker_localized';
+    const document = snapshot.document;
+    document.localization = {
+      sourceLocale: 'en-US',
+      locales: [defaultLocaleDefinition('en-US'), defaultLocaleDefinition('fa-IR')],
+      glossary: [],
+      fallback: 'source',
+    };
+    document.artboards[0]!.layers.push(
+      makeText('text_headline', 'Headline', {
+        stringId: 'headline',
+        text: 'Your app, beautifully presented.',
+        width: 900,
+        height: 300,
+        fontSize: 72,
+        fontFamily: 'Noto Sans Arabic',
+      }),
+    );
+    document.strings = [
+      {
+        id: 'str_fa',
+        key: 'headline',
+        value: 'برنامه شما، زیبا ارائه شده است.',
+        locale: 'fa-IR',
+        direction: 'rtl',
+        status: 'reviewed',
+      },
+    ];
+    const result = await runExportJob(jobId, {
+      snapshot: {
+        ...snapshot,
+        jobId,
+        document,
+        request: { ...snapshot.request, locales: ['en-US', 'fa-IR'] },
+      },
+    });
+    expect(result.status).toBe('completed');
+    expect(result.files).toHaveLength(2);
+    expect(result.files.map((file) => file.path)).toEqual([
+      'apple-app-store/en-US/iphone-dynamic-island-medium/01-dashboard.png',
+      'apple-app-store/fa-IR/iphone-dynamic-island-medium/01-dashboard.png',
+    ]);
+    expect(result.manifest?.files.map((file) => file.locale)).toEqual(['en-US', 'fa-IR']);
   });
 });

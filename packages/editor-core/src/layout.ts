@@ -31,14 +31,14 @@ function clamp(value: number, min?: number, max?: number): number {
 }
 
 /**
- * Deterministic text measurement used by the layout engine. The renderer's
- * canvas measurement remains authoritative for painting; this approximation is
- * only used to decide whether shrink-to-fit can satisfy a text box.
+ * Deterministic text measurement used by the layout engine. Arabic/Hebrew and
+ * CJK glyphs are wider than Latin on average, so the estimate is script-aware.
+ * The renderer's canvas measurement remains authoritative for painting; this
+ * approximation only decides whether shrink-to-fit can satisfy a text box.
  */
 export function estimateTextBlockHeight(layer: TextLayer, fontSize: number, width: number): number {
   const usable = Math.max(1, width - layer.padding * 2);
-  const charWidth = Math.max(1, fontSize * 0.52);
-  const maxChars = Math.max(1, Math.floor(usable / charWidth));
+  const maxChars = Math.max(1, Math.floor(usable / estimateCharacterWidth(layer.text, fontSize)));
   let lines = 0;
   for (const paragraph of layer.text.split(/\r?\n/)) {
     if (paragraph.trim() === '') {
@@ -48,6 +48,18 @@ export function estimateTextBlockHeight(layer: TextLayer, fontSize: number, widt
     lines += Math.max(1, Math.ceil(paragraph.length / maxChars));
   }
   return lines * fontSize * layer.lineHeight + layer.padding * 2;
+}
+
+function estimateCharacterWidth(text: string, fontSize: number): number {
+  if (/[\u2E80-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/.test(text)) return fontSize;
+  if (
+    /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(
+      text,
+    )
+  ) {
+    return fontSize * 0.55;
+  }
+  return Math.max(1, fontSize * 0.52);
 }
 
 function resolveText(

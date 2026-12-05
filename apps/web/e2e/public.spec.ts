@@ -6,7 +6,7 @@ test.describe('public shell and design system', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Store screenshots that look as good as your app.',
     );
-    await expect(page.getByText('Sprint 07 · store validation and reliable exports')).toBeVisible();
+    await expect(page.getByText('Sprint 08 · localization studio and RTL')).toBeVisible();
     await expect(
       page.getByText(
         'Versioned store rules, blocking validation, storefront previews and deterministic batch ZIP exports are live.',

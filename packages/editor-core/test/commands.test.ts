@@ -6,7 +6,26 @@ import {
   commandMergeKey,
 } from '../src/commands';
 import { DocumentHistory } from '../src/document-history';
-import { SCHEMA_VERSION, makeShape, makeText, type DesignDocument } from '@appora/design-document';
+import {
+  SCHEMA_VERSION,
+  createLocalizationConfig,
+  makeShape,
+  makeText,
+  type DesignDocument,
+  type LocaleDefinition,
+} from '@appora/design-document';
+
+function localeDefinition(id: string, direction: 'ltr' | 'rtl' = 'ltr'): LocaleDefinition {
+  return {
+    id,
+    name: id,
+    nativeName: id,
+    direction,
+    enabled: true,
+    mirrorLayout: direction === 'rtl',
+    storeLocales: { 'apple-app-store': id, 'google-play': id },
+  };
+}
 
 function document(): DesignDocument {
   return {
@@ -32,6 +51,7 @@ function document(): DesignDocument {
         ],
       },
     ],
+    localization: createLocalizationConfig(),
     sharedLayers: [],
     tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
     captureSlots: [],
@@ -545,5 +565,132 @@ describe('shared style updates', () => {
     expect(updated.artboards[0]?.layers.find((layer) => layer.id === 'local_shape')).toMatchObject({
       fill: { color: '#222222' },
     });
+  });
+});
+
+describe('localization commands', () => {
+  function localizedDocument(): DesignDocument {
+    const value = document();
+    value.artboards[0]!.layers[0] = makeText('text_headline', 'Headline', {
+      stringId: 'headline',
+      text: 'Original source',
+      width: 900,
+      fontSize: 96,
+    });
+    return value;
+  }
+
+  it('adds locales, stores translations and marks them stale when source changes', () => {
+    let value = applyDesignCommand(localizedDocument(), {
+      type: 'locale.add',
+      locale: localeDefinition('de-DE'),
+    });
+    expect(value.localization.locales.map((locale) => locale.id)).toContain('de-DE');
+
+    value = applyDesignCommand(value, {
+      type: 'translation.set',
+      id: 'str_de',
+      key: 'headline',
+      locale: 'de-DE',
+      value: 'Deutsche Überschrift',
+      status: 'reviewed',
+    });
+    expect(value.strings[0]).toMatchObject({
+      key: 'headline',
+      value: 'Deutsche Überschrift',
+      status: 'reviewed',
+      direction: 'ltr',
+      sourceText: 'Original source',
+    });
+
+    value = applyDesignCommand(value, {
+      type: 'text.set',
+      layerId: 'text_headline',
+      text: 'New source',
+    });
+    expect(value.strings[0]).toMatchObject({
+      status: 'stale',
+      value: 'Deutsche Überschrift',
+    });
+  });
+
+  it('rejects source translations and removing the source locale', () => {
+    const value = localizedDocument();
+    expect(() =>
+      applyDesignCommand(value, {
+        type: 'translation.set',
+        id: 'str_source',
+        key: 'headline',
+        locale: 'en-US',
+        value: 'Nope',
+      }),
+    ).toThrow(EditorCommandError);
+    expect(() => applyDesignCommand(value, { type: 'locale.remove', localeId: 'en-US' })).toThrow(
+      /source locale/i,
+    );
+  });
+
+  it('removes a locale with its translations and variants', () => {
+    let value = applyDesignCommand(localizedDocument(), {
+      type: 'locale.add',
+      locale: localeDefinition('fa-IR', 'rtl'),
+    });
+    value = applyDesignCommand(value, {
+      type: 'translation.set',
+      id: 'str_fa',
+      key: 'headline',
+      locale: 'fa-IR',
+      value: 'سرخط',
+      status: 'reviewed',
+    });
+    value = applyDesignCommand(value, {
+      type: 'variant.add',
+      variant: { id: 'variant_fa', name: 'Persian', locale: 'fa-IR', layerPatches: [] },
+    });
+    value = applyDesignCommand(value, { type: 'locale.remove', localeId: 'fa-IR' });
+    expect(value.strings).toHaveLength(0);
+    expect(value.variants).toHaveLength(0);
+    expect(value.localization.locales.map((locale) => locale.id)).not.toContain('fa-IR');
+  });
+
+  it('binds string IDs and toggles per-layer mirroring', () => {
+    let value = applyDesignCommand(document(), {
+      type: 'text.style.set',
+      layerId: 'text_headline',
+      patch: { stringId: 'headline' },
+    });
+    expect(value.artboards[0]?.layers[0]).toMatchObject({ stringId: 'headline' });
+    value = applyDesignCommand(value, {
+      type: 'layer.mirror.set',
+      layerId: 'text_headline',
+      mirror: false,
+    });
+    expect(value.artboards[0]?.layers[0]).toMatchObject({ mirror: false });
+    value = applyDesignCommand(value, {
+      type: 'layer.mirror.set',
+      layerId: 'text_headline',
+    });
+    expect(value.artboards[0]?.layers[0]).not.toHaveProperty('mirror');
+  });
+
+  it('labels localization commands and merges translation edits', () => {
+    expect(
+      commandLabel({
+        type: 'translation.set',
+        id: 'str',
+        key: 'headline',
+        locale: 'de-DE',
+        value: 'x',
+      }),
+    ).toBe('Edit translation');
+    expect(
+      commandMergeKey({
+        type: 'translation.set',
+        id: 'str',
+        key: 'headline',
+        locale: 'de-DE',
+        value: 'x',
+      }),
+    ).toBe('translation:headline:de-DE');
   });
 });

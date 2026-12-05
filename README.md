@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 07 — store validation, preview and reliable production exports**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 08 — localization studio and RTL rendering**.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -32,28 +32,28 @@ pnpm fixtures:assets
 
 ### Demo routes
 
-| Route | Purpose |
-| --- | --- |
-| `/` | Public marketing shell using a real renderer preview |
-| `/sign-up` / `/sign-in` | Account creation, credentials sign-in and protected workspace access |
-| `/dashboard` | Workspace overview with real apps, projects, assets and quick start |
-| `/dashboard/apps` | App listing, creation, rename, duplicate and delete |
-| `/dashboard/projects` | Searchable project listing and project creation |
-| `/dashboard/templates` | Reviewed template gallery with search, filters, favorites, full-set preview and instantiation |
-| `/dashboard/brand-kits` | Named colours, typography, gradients, logo/icon assets and licensed fonts |
-| `/dashboard/assets` | Private capture library with folders, tags, search, safe SVG and duplicate detection |
-| `/studio/[projectId]` | Persisted project editor with autosave, store validation, preview and batch export |
-| `/api/v1/exports` | Create, list and poll versioned export jobs |
-| `/api/v1/store-specifications` | Versioned App Store / Google Play rule registry with sources |
-| `/studio` | Renderer fixture studio (still no persistence; useful for renderer inspection) |
-| `/design-system` | Tokens, components, themes, focus and overlay states |
-| `/lab/render/phone` | Exact-size phone render with diagnostics |
-| `/lab/render/tablet` | Exact-size tablet render |
-| `/lab/render/panorama?artboard=0` | Panorama slice 1 (change `artboard` to `1` for slice 2) |
-| `/lab/rtl` | Arabic-script shaping, bidi and measurement lab |
-| `/admin` | Administration route-group shell (Sprint 10) |
-| `/api/health` | Runtime and service-status JSON |
-| `/api/v1/...` | Versioned workspace, app, project, release document and asset APIs |
+| Route                             | Purpose                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `/`                               | Public marketing shell using a real renderer preview                                                    |
+| `/sign-up` / `/sign-in`           | Account creation, credentials sign-in and protected workspace access                                    |
+| `/dashboard`                      | Workspace overview with real apps, projects, assets and quick start                                     |
+| `/dashboard/apps`                 | App listing, creation, rename, duplicate and delete                                                     |
+| `/dashboard/projects`             | Searchable project listing and project creation                                                         |
+| `/dashboard/templates`            | Reviewed template gallery with search, filters, favorites, full-set preview and instantiation           |
+| `/dashboard/brand-kits`           | Named colours, typography, gradients, logo/icon assets and licensed fonts                               |
+| `/dashboard/assets`               | Private capture library with folders, tags, search, safe SVG and duplicate detection                    |
+| `/studio/[projectId]`             | Persisted project editor with autosave, store validation, localization studio, preview and batch export |
+| `/api/v1/exports`                 | Create, list and poll versioned export jobs                                                             |
+| `/api/v1/store-specifications`    | Versioned App Store / Google Play rule registry with sources                                            |
+| `/studio`                         | Renderer fixture studio (still no persistence; useful for renderer inspection)                          |
+| `/design-system`                  | Tokens, components, themes, focus and overlay states                                                    |
+| `/lab/render/phone`               | Exact-size phone render with diagnostics                                                                |
+| `/lab/render/tablet`              | Exact-size tablet render                                                                                |
+| `/lab/render/panorama?artboard=0` | Panorama slice 1 (change `artboard` to `1` for slice 2)                                                 |
+| `/lab/rtl`                        | Arabic-script shaping, bidi and measurement lab                                                         |
+| `/admin`                          | Administration route-group shell (Sprint 10)                                                            |
+| `/api/health`                     | Runtime and service-status JSON                                                                         |
+| `/api/v1/...`                     | Versioned workspace, app, project, release document and asset APIs                                      |
 
 The project editor is optimized for desktop-sized browser windows. The fixture studio remains a demo: its edits are **not persisted**. Real projects use the same renderer, but every save creates an immutable revision in PostgreSQL/PGlite.
 
@@ -125,6 +125,7 @@ packages/
   device-library/     Versioned original-vector device frames, styles and store presets
   store-specs/        Versioned store rules, accepted sizes, sources and verification dates
   export-core/        Validation, deterministic plans, manifest and ZIP packaging
+  localization-core/  Locale config, stable-ID catalogs, RTL resolution, CSV/JSON import/export
   test-fixtures/      Synthetic captures, fixture documents, golden images
 docs/
   adr/                Architecture decision records
@@ -145,6 +146,7 @@ Key decisions:
 - **Brand kits:** tokens live in the document, and layers opt in with explicit `bindings`. Applying a kit is a single undoable command that updates only bound properties; editing a bound property removes that binding and preserves it as a deliberate override.
 - **Store rules:** `@appora/store-specs` is the source of truth for Apple and Google Play counts, sizes, formats and alpha rules. It is versioned with verification dates and official source links, and exports snapshot the exact version used.
 - **Exports:** Route Handlers validate and enqueue; the worker renders with bounded concurrency, re-encodes and decodes every file for format/dimension/alpha checks, and writes a deterministic ZIP plus SHA-256 manifest. The worker checks a cancel marker between files and never publishes a partial archive.
+- **Localization:** stable `stringId` bindings keep source text on the layer and translations in the revision. Missing translations fall back to the source with explicit warnings, source edits mark reviewed rows stale without deleting them, RTL uses the browser's shaping/bidi pipeline plus the pinned Noto Sans Arabic fallback, and mirroring never flips device captures or logos. See [ADR-0011](./docs/adr/0011-localization-studio-and-rtl.md).
 
 ### Environment
 
@@ -159,25 +161,25 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 07 works locally with PGlite and the detached export worker. Start the Docker stack when you want the production-style BullMQ export path or are preparing later sprints.
+Sprint 08 works locally with PGlite and the detached export worker. Start the Docker stack when you want the production-style BullMQ export path or are preparing later sprints.
 
 ---
 
 ## Testing and quality gates
 
-- **Unit:** contracts, database migrations/constraints, design-document schema/migrations/token application, editor commands/history/theme bindings, artboard and panorama commands, responsive layout anchors/sizes/text fitting, device variants and inheritance, semantic capture resolution, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, device frame styles/presets/aspect checks, template catalog schema/render/compatibility checks, ZIP ordering, text wrapping, fixture asset mapping, studio store recovery, UI components.
+- **Unit:** contracts, database migrations/constraints, design-document schema/migrations/token application, editor commands/history/theme bindings, artboard and panorama commands, responsive layout anchors/sizes/text fitting, device variants and inheritance, semantic capture resolution, localization catalogs/staleness/RTL resolution/localized captures/CSV-JSON import and validation, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, device frame styles/presets/aspect checks, template catalog schema/render/compatibility checks, ZIP ordering, text wrapping and script detection, fixture asset mapping, studio store recovery, UI components.
 - **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, store validation/preview/export dialog, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, store validation/preview/export dialog, localization add-translate-review/search/import-reject/export-by-locale, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
-Run the manual demo steps in [`docs/sprint-reviews/sprint-07.md`](./docs/sprint-reviews/sprint-07.md).
+Run the manual demo steps in [`docs/sprint-reviews/sprint-08.md`](./docs/sprint-reviews/sprint-08.md).
 
 ---
 
 ## Current scope and limitations
 
-Implemented through Sprint 07:
+Implemented through Sprint 08:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
@@ -211,6 +213,12 @@ Implemented through Sprint 07:
 - Deterministic store/locale/target/artboard ZIP paths, sanitized filenames, manifest with specification versions and SHA-256 checksums, authorized download and 30-day storage retention.
 - Decoded-output verification with Sharp (format, exact dimensions, no alpha, byte limits), bounded Chromium heap and per-job timeouts.
 - Google Play feature graphics as dedicated 1024×500 artboards with size/alpha/format validation.
+- Localization studio with stable string IDs, source/target translation table, search, missing/draft/stale/reviewed filters and live per-language canvas preview.
+- Persian, Arabic, Pashto and mixed-bidi rendering with base direction, HarfBuzz shaping and a pinned Noto Sans Arabic fallback; script-aware wrapping, fitting estimates and visible overflow warnings.
+- Optional RTL mirroring for text/shape layout, per-layer mirror opt-out and per-locale layer overrides; device captures and logos never mirror automatically.
+- Locale-scoped capture slots with explicit layer binding, visible source fallback and blocking validation for missing required localized captures.
+- Validated CSV/JSON translation import/export with stable IDs, row reports, duplicate-conflict rejection, spreadsheet formula protection and document-scoped glossary terms.
+- Store-specific locale mappings and target × locale × artboard export planning with locale folders, manifest locale/store-locale entries and 54-file matrix coverage.
 - Auth.js credentials sign-in/sign-up, JWT sessions and protected dashboard routes.
 - Workspaces, apps, projects, initial releases and immutable design revisions.
 - Private PNG/JPEG/SVG uploads with signature/decode validation, safe SVG rasterization, thumbnails, metadata stripping and ownership-checked read/delete routes.
@@ -231,7 +239,9 @@ Known issues:
 - Local credentials are a development identity path. Production OIDC, account recovery and a production `AUTH_SECRET` must be configured before launch.
 - Default local persistence is single-process PGlite. Set `DATABASE_URL` for multi-instance deployments.
 - Native `100%` zoom on a 4K artboard can exceed available browser memory; preview uses a fit scale, exports are one artboard at a time.
-- Batch store exports require the worker. Locally without Redis the Route Handler starts a detached worker process; production should run `pnpm dev:worker`/`start` against Redis and shared storage. Localization-aware directory variants arrive in Sprint 08.
+- Batch store exports require the worker. Locally without Redis the Route Handler starts a detached worker process; production should run `pnpm dev:worker`/`start` against Redis and shared storage.
+- Locale configuration, translations and glossary terms are revision-scoped. Workspace-level shared glossaries and translator accounts are later work; automated translation is deferred to Sprint 12.
+- RTL mirroring uses the first artboard width for shared layers in multi-width panorama sets; per-locale variants can override individual layers.
 - External store acceptance is outstanding: no App Store Connect or Play Console test accounts were used. Local validation is advisory and does not guarantee review approval.
 - Variant previews live in the Devices panel; the main canvas edits the master document, and variant overrides are set in the inspector.
 - Template sample captures are synthetic placeholders generated at instantiation; they are intentionally labelled and must be replaced with real app screenshots.

@@ -3,17 +3,22 @@ import {
   applyBrandTokens,
   artboardPanoramaOffset,
   createId,
+  localizedStringKey,
   type Artboard,
   type BrandTokens,
   type CaptureSlot,
   type DesignDocument,
+  type GlossaryTerm,
   type IconName,
   type ImageLayer,
   type Layer,
+  type LocaleDefinition,
+  type LocalizedString,
   type ResponsiveLayout,
   type ShapeLayer,
   type TextLayer,
   type Transform,
+  type TranslationStatus,
   type VariantOverride,
 } from '@appora/design-document';
 import { resolveArtboardLayout } from './layout';
@@ -38,6 +43,7 @@ export type TextStylePatch = Partial<
     | 'minFontSize'
     | 'padding'
     | 'backgroundColor'
+    | 'stringId'
   >
 >;
 
@@ -99,7 +105,14 @@ export type DesignCommand =
       patch: Partial<
         Pick<
           CaptureSlot,
-          'name' | 'platform' | 'family' | 'semanticKey' | 'required' | 'locale' | 'deviceId'
+          | 'name'
+          | 'platform'
+          | 'family'
+          | 'semanticKey'
+          | 'required'
+          | 'locale'
+          | 'deviceId'
+          | 'layerId'
         >
       >;
     }
@@ -135,6 +148,7 @@ export type DesignCommand =
   | { type: 'layer.opacity.set'; layerId: string; opacity: number }
   | { type: 'layer.visibility.set'; layerId: string; visible: boolean }
   | { type: 'layer.locked.set'; layerId: string; locked: boolean }
+  | { type: 'layer.mirror.set'; layerId: string; mirror?: boolean }
   | { type: 'layer.add'; layer: Layer; artboardId?: string; index?: number }
   | { type: 'layer.delete'; layerId: string }
   | { type: 'layer.duplicate'; layerId: string; newLayerId: string; name?: string }
@@ -167,7 +181,32 @@ export type DesignCommand =
   | { type: 'image.style.set'; layerId: string; patch: ImageStylePatch }
   | { type: 'shape.fill.set'; layerId: string; fill: ShapeLayer['fill'] }
   | { type: 'shape.style.set'; layerId: string; patch: ShapeStylePatch }
-  | { type: 'captureSlot.asset.set'; slotId: string; assetId: string };
+  | { type: 'captureSlot.asset.set'; slotId: string; assetId: string }
+  | { type: 'localization.source.set'; sourceLocale: string }
+  | { type: 'locale.add'; locale: LocaleDefinition }
+  | {
+      type: 'locale.update';
+      localeId: string;
+      patch: Partial<Omit<LocaleDefinition, 'id'>>;
+    }
+  | { type: 'locale.remove'; localeId: string }
+  | {
+      type: 'translation.set';
+      id: string;
+      key: string;
+      locale: string;
+      value: string;
+      status?: TranslationStatus;
+      direction?: 'ltr' | 'rtl';
+    }
+  | {
+      type: 'translation.status.set';
+      key: string;
+      locale: string;
+      status: TranslationStatus;
+    }
+  | { type: 'translation.remove'; key: string; locale: string }
+  | { type: 'glossary.set'; glossary: GlossaryTerm[] };
 
 export type DesignCommandType = DesignCommand['type'];
 
@@ -304,6 +343,48 @@ function requireVariant(
     throw new EditorCommandError('INVALID_VALUE', `Variant "${variantId}" does not exist.`);
   }
   return variant;
+}
+
+function sourceTextForKey(draft: Draft<DesignDocument>, key: string): string | undefined {
+  let found: string | undefined;
+  const inspect = (layers: readonly Draft<Layer>[]) => {
+    for (const layer of layers) {
+      if (found !== undefined) return;
+      if (layer.type === 'text' && layer.stringId === key) {
+        found = layer.text;
+        return;
+      }
+      if (layer.type === 'group') inspect(layer.children as Draft<Layer>[]);
+    }
+  };
+  inspect(draft.sharedLayers as Draft<Layer>[]);
+  for (const artboard of draft.artboards) {
+    inspect(artboard.layers as Draft<Layer>[]);
+    if (found !== undefined) break;
+  }
+  return found;
+}
+
+function markTranslationsStale(draft: Draft<DesignDocument>, key: string): void {
+  const sourceLocale = draft.localization?.sourceLocale ?? 'en-US';
+  for (const row of draft.strings) {
+    if (localizedStringKey(row) === key && row.locale !== sourceLocale) {
+      row.status = 'stale';
+    }
+  }
+}
+
+function requireLocale(draft: Draft<DesignDocument>, localeId: string): Draft<LocaleDefinition> {
+  const locale = draft.localization.locales.find((candidate) => candidate.id === localeId);
+  if (!locale) {
+    throw new EditorCommandError('INVALID_VALUE', `Locale "${localeId}" is not configured.`);
+  }
+  return locale;
+}
+
+function localeDirectionFor(localeId: string): 'ltr' | 'rtl' {
+  const language = localeId.split('-')[0]?.toLowerCase() ?? '';
+  return ['ar', 'fa', 'he', 'ps', 'ur', 'yi', 'dv', 'ku'].includes(language) ? 'rtl' : 'ltr';
 }
 
 function cloneLayerWithFreshIds(layer: MutableLayer, rootId?: string): Layer {
@@ -629,6 +710,9 @@ export function applyDesignCommand(
           requireLayer(draft.artboards, draft.sharedLayers, command.layerId),
           command.layerId,
         );
+        if (layer.stringId && layer.text !== command.text) {
+          markTranslationsStale(draft, layer.stringId);
+        }
         layer.text = command.text;
         return;
       }
@@ -637,6 +721,10 @@ export function applyDesignCommand(
           requireLayer(draft.artboards, draft.sharedLayers, command.layerId),
           command.layerId,
         );
+        if (command.patch.stringId !== undefined && command.patch.stringId !== layer.stringId) {
+          // Rebinding changes the source text for every translation of the new key.
+          markTranslationsStale(draft, command.patch.stringId);
+        }
         Object.assign(layer, command.patch);
         if (layer.bindings) {
           const next = { ...layer.bindings };
@@ -704,6 +792,12 @@ export function applyDesignCommand(
       case 'layer.locked.set': {
         const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
         layer.locked = command.locked;
+        return;
+      }
+      case 'layer.mirror.set': {
+        const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
+        if (command.mirror === undefined) delete layer.mirror;
+        else layer.mirror = command.mirror;
         return;
       }
       case 'layer.add': {
@@ -995,6 +1089,141 @@ export function applyDesignCommand(
         }
         return;
       }
+      case 'localization.source.set': {
+        if (!command.sourceLocale.trim()) {
+          throw new EditorCommandError('INVALID_VALUE', 'Source locale cannot be empty.');
+        }
+        draft.localization.sourceLocale = command.sourceLocale;
+        if (!draft.localization.locales.some((locale) => locale.id === command.sourceLocale)) {
+          draft.localization.locales.push({
+            id: command.sourceLocale,
+            name: command.sourceLocale,
+            nativeName: command.sourceLocale,
+            direction: localeDirectionFor(command.sourceLocale),
+            enabled: true,
+            mirrorLayout: false,
+            storeLocales: {
+              'apple-app-store': command.sourceLocale,
+              'google-play': command.sourceLocale,
+            },
+          });
+        }
+        return;
+      }
+      case 'locale.add': {
+        if (draft.localization.locales.some((locale) => locale.id === command.locale.id)) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            `Locale "${command.locale.id}" already exists.`,
+          );
+        }
+        draft.localization.locales.push(
+          JSON.parse(JSON.stringify(command.locale)) as LocaleDefinition,
+        );
+        return;
+      }
+      case 'locale.update': {
+        const locale = requireLocale(draft, command.localeId);
+        const patch = command.patch;
+        if (patch.enabled === false && command.localeId === draft.localization.sourceLocale) {
+          throw new EditorCommandError('INVALID_VALUE', 'The source locale cannot be disabled.');
+        }
+        if (patch.direction && patch.direction !== locale.direction) {
+          for (const row of draft.strings) {
+            if (row.locale === command.localeId) row.direction = patch.direction;
+          }
+        }
+        Object.assign(locale, JSON.parse(JSON.stringify(patch)) as typeof patch);
+        return;
+      }
+      case 'locale.remove': {
+        if (command.localeId === draft.localization.sourceLocale) {
+          throw new EditorCommandError('INVALID_VALUE', 'The source locale cannot be removed.');
+        }
+        draft.localization.locales = draft.localization.locales.filter(
+          (locale) => locale.id !== command.localeId,
+        );
+        draft.strings = draft.strings.filter((row) => row.locale !== command.localeId);
+        draft.variants = draft.variants.filter((variant) => variant.locale !== command.localeId);
+        draft.captureSlots = draft.captureSlots.filter((slot) => slot.locale !== command.localeId);
+        return;
+      }
+      case 'translation.set': {
+        if (command.locale === draft.localization.sourceLocale) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            'Source text is edited on the design layer, not as a translation.',
+          );
+        }
+        const locale = requireLocale(draft, command.locale);
+        const existing = draft.strings.find(
+          (row) =>
+            localizedStringKey(row as LocalizedString) === command.key &&
+            row.locale === command.locale,
+        );
+        const sourceText = sourceTextForKey(draft, command.key);
+        const direction = command.direction ?? locale.direction;
+        const now = new Date().toISOString();
+        if (existing) {
+          const changed = existing.value !== command.value;
+          existing.value = command.value;
+          existing.direction = direction;
+          existing.sourceText = sourceText ?? existing.sourceText;
+          existing.updatedAt = now;
+          if (command.status !== undefined && !changed) existing.status = command.status;
+          else if (changed) {
+            existing.status = command.value.trim() === '' ? 'draft' : (command.status ?? 'draft');
+          }
+          return;
+        }
+        draft.strings.push({
+          id: command.id,
+          key: command.key,
+          value: command.value,
+          locale: command.locale,
+          direction,
+          status: command.status ?? (command.value.trim() === '' ? 'draft' : 'draft'),
+          ...(sourceText !== undefined ? { sourceText } : {}),
+          updatedAt: now,
+        });
+        return;
+      }
+      case 'translation.status.set': {
+        const row = draft.strings.find(
+          (candidate) =>
+            localizedStringKey(candidate as LocalizedString) === command.key &&
+            candidate.locale === command.locale,
+        );
+        if (!row) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            `No translation exists for "${command.key}" in ${command.locale}.`,
+          );
+        }
+        row.status = command.status;
+        if (command.status === 'reviewed') {
+          const sourceText = sourceTextForKey(draft, command.key);
+          if (sourceText !== undefined) row.sourceText = sourceText;
+        }
+        row.updatedAt = new Date().toISOString();
+        return;
+      }
+      case 'translation.remove': {
+        draft.strings = draft.strings.filter(
+          (row) =>
+            !(
+              localizedStringKey(row as LocalizedString) === command.key &&
+              row.locale === command.locale
+            ),
+        );
+        return;
+      }
+      case 'glossary.set': {
+        draft.localization.glossary = JSON.parse(
+          JSON.stringify(command.glossary),
+        ) as GlossaryTerm[];
+        return;
+      }
       case 'variant.add': {
         if (draft.variants.some((variant) => variant.id === command.variant.id)) {
           throw new EditorCommandError(
@@ -1100,6 +1329,8 @@ export function commandLabel(command: DesignCommand): string {
       return 'Toggle visibility';
     case 'layer.locked.set':
       return 'Lock layer';
+    case 'layer.mirror.set':
+      return 'Change RTL mirroring';
     case 'layer.rename.set':
       return 'Rename layer';
     case 'layer.add':
@@ -1138,6 +1369,22 @@ export function commandLabel(command: DesignCommand): string {
     case 'shape.fill.set':
     case 'shape.style.set':
       return 'Change shape';
+    case 'localization.source.set':
+      return 'Change source language';
+    case 'locale.add':
+      return 'Add locale';
+    case 'locale.update':
+      return 'Update locale';
+    case 'locale.remove':
+      return 'Remove locale';
+    case 'translation.set':
+      return 'Edit translation';
+    case 'translation.status.set':
+      return 'Change translation status';
+    case 'translation.remove':
+      return 'Remove translation';
+    case 'glossary.set':
+      return 'Update glossary';
   }
 }
 
@@ -1151,6 +1398,11 @@ export function commandMergeKey(command: DesignCommand): string | undefined {
   if (command.type === 'variant.patch.set') {
     return `variant-patch:${command.variantId}:${command.layerId}`;
   }
+  if (command.type === 'translation.set') {
+    return `translation:${command.key}:${command.locale}`;
+  }
+  if (command.type === 'locale.update') return `locale:${command.localeId}`;
+  if (command.type === 'glossary.set') return 'glossary';
   return undefined;
 }
 

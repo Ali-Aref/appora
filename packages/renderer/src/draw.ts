@@ -16,7 +16,7 @@ import {
   resolveDeviceGeometry,
 } from '@appora/device-library';
 import { ellipsePath, fitImage, panoramaOffset, roundedRectPath } from './geometry';
-import { detectDirection, textBlockHeight, wrapText } from './text';
+import { detectDirection, fontStackForText, textBlockHeight, wrapText } from './text';
 
 export type RenderAsset = {
   id: string;
@@ -405,7 +405,7 @@ function drawText(
   if (layer.autoFit === 'shrink' && layer.height !== undefined) {
     const minFontSize = layer.minFontSize ?? Math.max(8, layer.fontSize * 0.4);
     while (fontSize > minFontSize) {
-      ctx.font = `normal ${layer.fontWeight} ${fontSize}px "${layer.fontFamily}"`;
+      ctx.font = `normal ${layer.fontWeight} ${fontSize}px ${fontStackForText(layer.fontFamily, layer.text)}`;
       const wrapped = wrapText(
         layer.text,
         innerWidth,
@@ -418,7 +418,7 @@ function drawText(
     }
   }
 
-  ctx.font = `normal ${layer.fontWeight} ${fontSize}px "${layer.fontFamily}"`;
+  ctx.font = `normal ${layer.fontWeight} ${fontSize}px ${fontStackForText(layer.fontFamily, layer.text)}`;
   const measure = (value: string) => ctx.measureText(value).width;
   const wrapped = wrapText(layer.text, innerWidth, measure, layer.maxLines);
   const lineHeightPx = fontSize * layer.lineHeight;

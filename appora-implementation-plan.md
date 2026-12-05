@@ -547,22 +547,22 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S08-01 — Implement language and locale configuration, stable string IDs, source language, store-specific locale mapping and translation review status.
-- [ ] S08-02 — Build translation table with source/target values, missing/stale filters, per-language preview and search.
-- [ ] S08-03 — Implement proper RTL shaping, bidi text, alignment, direction, mixed numbers, localized font fallback and script-aware wrapping/fitting.
-- [ ] S08-04 — Implement localized capture assignment and explicit fallback rules. Never hide a missing required localized capture.
-- [ ] S08-05 — Add per-locale layout overrides and optional mirroring of appropriate layout elements; do not automatically mirror device captures or logos.
-- [ ] S08-06 — Add validated CSV/JSON translation import/export with clear conflict handling and safe spreadsheet escaping on CSV export.
-- [ ] S08-07 — Extend store previews, validation, batch jobs and ZIP structure to device × locale combinations. Add translation glossary storage; automated translation follows in S12.
+- [x] S08-01 — Implement language and locale configuration, stable string IDs, source language, store-specific locale mapping and translation review status.
+- [x] S08-02 — Build translation table with source/target values, missing/stale filters, per-language preview and search.
+- [x] S08-03 — Implement proper RTL shaping, bidi text, alignment, direction, mixed numbers, localized font fallback and script-aware wrapping/fitting.
+- [x] S08-04 — Implement localized capture assignment and explicit fallback rules. Never hide a missing required localized capture.
+- [x] S08-05 — Add per-locale layout overrides and optional mirroring of appropriate layout elements; do not automatically mirror device captures or logos.
+- [x] S08-06 — Add validated CSV/JSON translation import/export with clear conflict handling and safe spreadsheet escaping on CSV export.
+- [x] S08-07 — Extend store previews, validation, batch jobs and ZIP structure to device × locale combinations. Add translation glossary storage; automated translation follows in S12.
 
 #### Acceptance tests
 
-- [ ] Create English, German and Persian or Arabic variants; include Pashto and mixed-direction fixtures in automated rendering tests.
-- [ ] Long translations either fit according to explicit rules or trigger visible overflow; text must not be silently clipped.
-- [ ] Arabic/Persian/Pashto letters render joined correctly; numbers and punctuation have expected bidi order in editor and worker exports.
-- [ ] Update source text; previously reviewed translations are marked stale without deleting translator edits.
-- [ ] Import and export a translation file, preserving stable IDs and rejecting malformed or unknown entries with a clear report.
-- [ ] Export six artboards × three devices × three locales = 54 images (when all combinations are valid); verify files, localized captures and locale directory mappings.
+- [x] Create English, German and Persian or Arabic variants; include Pashto and mixed-direction fixtures in automated rendering tests.
+- [x] Long translations either fit according to explicit rules or trigger visible overflow; text must not be silently clipped.
+- [x] Arabic/Persian/Pashto letters render joined correctly; numbers and punctuation have expected bidi order in editor and worker exports.
+- [x] Update source text; previously reviewed translations are marked stale without deleting translator edits.
+- [x] Import and export a translation file, preserving stable IDs and rejecting malformed or unknown entries with a clear report.
+- [x] Export six artboards × three devices × three locales = 54 images (when all combinations are valid); verify files, localized captures and locale directory mappings.
 
 **Sprint demo:** Translate a complete set to German and Persian, assign locale-specific captures, resolve an overflow warning and export all variants in one ZIP.
 

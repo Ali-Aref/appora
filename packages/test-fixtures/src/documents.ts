@@ -1,5 +1,6 @@
 import {
   SCHEMA_VERSION,
+  createLocalizationConfig,
   linearGradient,
   makeShape,
   makeText,
@@ -178,6 +179,7 @@ const phoneDocument: DesignDocument = {
       ],
     ),
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: {
     colors: { accent: '#6366F1', background: '#070B18', ink: '#FFFFFF' },
@@ -285,6 +287,7 @@ const tabletDocument: DesignDocument = {
       ],
     ),
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [
@@ -424,6 +427,7 @@ const panoramaDocument: DesignDocument = {
       { sliceIndex: 1, sliceWidth: 1290 },
     ),
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [panoramaGroup, panoramaDevice],
   tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [
@@ -539,11 +543,19 @@ const rtlDocument: DesignDocument = {
       ],
     ),
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],
   strings: [
-    { id: 'str_headline', value: 'درآمد خود را هوشمندانه مدیریت کنید', locale: 'fa-IR', direction: 'rtl' },
+    {
+      id: 'str_headline',
+      key: 'rtl-headline',
+      value: 'درآمد خود را هوشمندانه مدیریت کنید',
+      locale: 'fa-IR',
+      direction: 'rtl',
+      status: 'reviewed',
+    },
   ],
   variants: [],
   metadata: { fixture: true, description: 'Arabic-script shaping, bidi and clipping fixture.' },
@@ -712,6 +724,7 @@ const featureDocument: DesignDocument = {
       ],
     ),
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],
@@ -838,6 +851,7 @@ const responsiveDocument: DesignDocument = {
       ],
     },
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: {
     colors: { accent: '#2DD4BF', background: '#0B1020', ink: '#FFFFFF' },
@@ -952,6 +966,7 @@ const benchmarkDocument: DesignDocument = {
       ],
     ),
   ],
+  localization: createLocalizationConfig(),
   sharedLayers: [],
   tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],

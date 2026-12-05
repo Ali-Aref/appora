@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SCHEMA_VERSION,
+  createLocalizationConfig,
   linearGradient,
   makeShape,
   makeText,
@@ -294,6 +295,7 @@ function document(): DesignDocument {
         ],
       },
     ],
+    localization: createLocalizationConfig(),
     sharedLayers: [],
     tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
     captureSlots: [],
@@ -451,6 +453,7 @@ describe('panorama slices', () => {
           layers: [],
         },
       ],
+      localization: createLocalizationConfig(),
       sharedLayers: [shared],
     };
   }

@@ -111,7 +111,7 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
             Inspector
           </p>
           <Badge variant="outline">
-            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 07'}
+            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 08'}
           </Badge>
         </div>
       </div>
@@ -466,6 +466,15 @@ function TextInspector({ layer }: { layer: TextLayer }) {
           }
           rows={3}
           className="min-h-20 text-xs leading-5"
+        />
+      </Field>
+      <Field label="Stable string ID" htmlFor="inspector-string-id">
+        <Input
+          id="inspector-string-id"
+          value={layer.stringId ?? ''}
+          placeholder="e.g. onboarding-headline"
+          onChange={(event) => patch({ stringId: event.target.value.trim() || undefined })}
+          className="h-8 font-mono text-[10px]"
         />
       </Field>
       <div className="grid grid-cols-2 gap-2">

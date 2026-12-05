@@ -22,6 +22,8 @@ export const exportRequestSchema = z.object({
     .string()
     .regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/, 'Use a locale such as en-US.')
     .default('en-US'),
+  /** Sprint 08: one job can render multiple locales in physical folder order. */
+  locales: z.array(z.string().min(2).max(35)).min(1).max(32).optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 
@@ -35,6 +37,10 @@ export type ExportIssueContext = {
   artboardId?: string;
   layerId?: string;
   assetId?: string;
+  locale?: string;
+  storeLocale?: string;
+  stringKey?: string;
+  slotId?: string;
 };
 
 export type ExportIssue = {
@@ -188,6 +194,8 @@ export type ExportPlanItem = {
   specificationId: string;
   specificationVersion: string;
   locale: string;
+  /** Store-specific folder identifier, e.g. de-DE for both stores. */
+  storeLocale: string;
   artboardId: string;
   artboardIndex: number;
   artboardName: string;
@@ -219,6 +227,7 @@ export type ExportManifestFile = {
   targetLabel: string;
   deviceClass: StoreDeviceClass | 'feature-graphic';
   locale: string;
+  storeLocale: string;
   artboardId: string;
   artboardName: string;
   width: number;
@@ -238,17 +247,13 @@ export type ExportManifest = {
   createdAt: string;
   rendererVersion: string;
   locale: string;
+  locales?: string[];
   specifications: ExportSpecificationSnapshot[];
   files: ExportManifestFile[];
   notes: string[];
 };
 
-export type ExportJobStatus =
-  | 'queued'
-  | 'processing'
-  | 'completed'
-  | 'failed'
-  | 'cancelled';
+export type ExportJobStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
 
 export type ExportResultFile = {
   version: 1;

@@ -118,6 +118,12 @@ const layerBaseSchema = z.object({
   layout: responsiveLayoutSchema.optional(),
   /** Optional brand-token bindings re-applied when a brand kit is chosen. */
   bindings: tokenBindingSchema.optional(),
+  /**
+   * Per-layer RTL mirroring. Omitted text/shape/group layers mirror when the
+   * active locale asks for it; image and device layers stay fixed unless this
+   * is explicitly true (logos and real captures must never be flipped).
+   */
+  mirror: z.boolean().optional(),
 });
 
 export const iconNameSchema = z.enum([
@@ -338,6 +344,12 @@ export const captureSlotSchema = z.object({
   /** Artboard this slot belongs to. Older documents omit it; the editor then
    * infers a slot from the device layer on the current artboard. */
   artboardId: idSchema.optional(),
+  /**
+   * Optional source layer binding for localized captures. When set, resolving
+   * a locale replaces exactly this device/image layer instead of every capture
+   * on the artboard.
+   */
+  layerId: idSchema.optional(),
   name: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
   /** Asset bindings are deliberately semantic; renderer/worker resolve the
@@ -356,14 +368,97 @@ export const captureSlotSchema = z.object({
 
 export type CaptureSlot = z.infer<typeof captureSlotSchema>;
 
+/** BCP-47-ish locale identifier. Case is preserved for display. */
+export const localeCodeSchema = z
+  .string()
+  .min(2)
+  .max(35)
+  .regex(
+    /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/,
+    'Use a locale such as en-US, de-DE, fa-IR or ps-AF',
+  );
+
+export type LocaleCode = z.infer<typeof localeCodeSchema>;
+
+export const textDirectionSchema = z.enum(['ltr', 'rtl']);
+export type TextDirection = z.infer<typeof textDirectionSchema>;
+
+/**
+ * A language enabled for this document. Store locales are explicit because
+ * Apple and Google do not always use the same identifier for a language.
+ */
+export const localeDefinitionSchema = z.object({
+  id: localeCodeSchema,
+  name: z.string().min(1).max(80),
+  nativeName: z.string().min(1).max(80),
+  direction: textDirectionSchema.default('ltr'),
+  enabled: z.boolean().default(true),
+  /** Mirror text/shape layout when this locale is RTL. Captures never mirror. */
+  mirrorLayout: z.boolean().default(false),
+  /** Store-specific locale folder/value, e.g. { "google-play": "de-DE" }. */
+  storeLocales: z.record(z.enum(['apple-app-store', 'google-play']), localeCodeSchema).default({}),
+});
+
+export type LocaleDefinition = z.infer<typeof localeDefinitionSchema>;
+
+export const translationStatusSchema = z.enum(['draft', 'reviewed', 'stale']);
+export type TranslationStatus = z.infer<typeof translationStatusSchema>;
+
+/**
+ * One translation row. `key` is the stable string ID shared by every locale;
+ * `id` remains the unique row identifier. Older documents without `key` are
+ * read as `key = id`.
+ */
 export const localizedStringSchema = z.object({
   id: idSchema,
+  key: z.string().min(1).max(128).optional(),
   value: z.string(),
-  locale: z.string().min(2).max(35),
-  direction: z.enum(['ltr', 'rtl']).default('ltr'),
+  locale: localeCodeSchema,
+  direction: textDirectionSchema.default('ltr'),
+  status: translationStatusSchema.default('draft'),
+  /** Source text when the translation was last reviewed, for audit context. */
+  sourceText: z.string().optional(),
+  updatedAt: z.string().datetime().optional(),
 });
 
 export type LocalizedString = z.infer<typeof localizedStringSchema>;
+
+export const glossaryTermSchema = z.object({
+  id: idSchema,
+  term: z.string().min(1).max(200),
+  translations: z.record(localeCodeSchema, z.string().max(500)).default({}),
+  note: z.string().max(500).optional(),
+});
+
+export type GlossaryTerm = z.infer<typeof glossaryTermSchema>;
+
+/**
+ * Document-wide localization settings. The source language is the language
+ * authored on the text layers themselves; translations live in `strings`.
+ * Missing translations fall back to the source text unless a required capture
+ * or validation blocker says otherwise.
+ */
+export const localizationConfigSchema = z.object({
+  sourceLocale: localeCodeSchema.default('en-US'),
+  locales: z.array(localeDefinitionSchema).default([]),
+  glossary: z.array(glossaryTermSchema).default([]),
+  fallback: z.enum(['source', 'none']).default('source'),
+});
+
+export type LocalizationConfig = z.infer<typeof localizationConfigSchema>;
+
+/** Resolves a store locale identifier, defaulting to the document locale. */
+export function storeLocaleFor(
+  locale: LocaleDefinition | undefined,
+  storeId: 'apple-app-store' | 'google-play',
+  fallback: string,
+): string {
+  return locale?.storeLocales[storeId] ?? locale?.id ?? fallback;
+}
+
+export function localizedStringKey(value: Pick<LocalizedString, 'id' | 'key'>): string {
+  return value.key ?? value.id;
+}
 
 export const variantOverrideSchema = z.object({
   id: idSchema,
@@ -398,6 +493,12 @@ export const designDocumentSchema = z.object({
   artboards: z.array(artboardSchema).min(1),
   sharedLayers: z.array(layerSchema).default([]),
   tokens: brandTokensSchema.default({}),
+  localization: localizationConfigSchema.default({
+    sourceLocale: 'en-US',
+    locales: [],
+    glossary: [],
+    fallback: 'source',
+  }),
   captureSlots: z.array(captureSlotSchema).default([]),
   strings: z.array(localizedStringSchema).default([]),
   variants: z.array(variantOverrideSchema).default([]),

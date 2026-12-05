@@ -21,6 +21,7 @@
     "@appora/device-library": "workspace:*",
     "@appora/editor-core": "workspace:*",
     "@appora/export-core": "workspace:*",
+    "@appora/localization-core": "workspace:*",
     "@appora/renderer": "workspace:*",
     "@appora/store-specs": "workspace:*",
     "sharp": "^0.35.6",

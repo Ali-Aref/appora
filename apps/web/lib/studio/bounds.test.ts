@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SCHEMA_VERSION, makeShape, makeText, type DesignDocument } from '@appora/design-document';
+import {
+  SCHEMA_VERSION,
+  createLocalizationConfig,
+  makeShape,
+  makeText,
+  type DesignDocument,
+} from '@appora/design-document';
 import {
   alignOffsets,
   buildSnapTargets,
@@ -65,6 +71,7 @@ function document(): DesignDocument {
         ],
       },
     ],
+    localization: createLocalizationConfig(),
     sharedLayers: [],
     tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
     captureSlots: [],

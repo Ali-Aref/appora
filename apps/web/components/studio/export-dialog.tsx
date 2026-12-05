@@ -23,6 +23,12 @@ import {
   type ExportValidationResult,
 } from '@appora/export-core';
 import {
+  enabledLocales,
+  findLocale,
+  resolveLocalizedDocument,
+  sourceLocaleOf,
+} from '@appora/localization-core';
+import {
   listStoreSpecifications,
   listStoreTargets,
   storeTargetsForPreset,
@@ -57,7 +63,15 @@ type ExportJobView = {
   createdAt: string;
   manifest: ExportManifest | null;
   checks: ExportValidationResult | null;
-  files: { path: string; order: number; width: number; height: number; format: string; bytes: number; checksum: string }[];
+  files: {
+    path: string;
+    order: number;
+    width: number;
+    height: number;
+    format: string;
+    bytes: number;
+    checksum: string;
+  }[];
   zipBytes: number | null;
   downloadUrl: string | null;
 };
@@ -68,13 +82,15 @@ const SPECIFICATIONS = listStoreSpecifications();
 
 function specificationsForTargets(targets: readonly ExportTargetSnapshot[]) {
   const ids = new Set(targets.map((target) => target.specificationId));
-  return SPECIFICATIONS.filter((specification) => ids.has(specification.id)).map((specification) => ({
-    id: specification.id,
-    storeId: specification.storeId,
-    name: specification.name,
-    version: specification.version,
-    verifiedAt: specification.verifiedAt,
-  }));
+  return SPECIFICATIONS.filter((specification) => ids.has(specification.id)).map(
+    (specification) => ({
+      id: specification.id,
+      storeId: specification.storeId,
+      name: specification.name,
+      version: specification.version,
+      verifiedAt: specification.verifiedAt,
+    }),
+  );
 }
 
 function targetSnapshot(target: StoreTarget): ExportTargetSnapshot {
@@ -107,7 +123,13 @@ function severityIcon(severity: ExportIssue['severity']) {
   return <Info aria-hidden className="size-3.5 shrink-0" />;
 }
 
-export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ExportDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const document = useStudio((state) => state.document);
   const assets = useStudio((state) => state.assets);
   const fonts = useStudio((state) => state.fonts);
@@ -117,6 +139,8 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
   const [targetIds, setTargetIds] = useState<string[]>([]);
   const [selectedArtboardIds, setSelectedArtboardIds] = useState<string[]>([]);
+  const [selectedLocales, setSelectedLocales] = useState<string[]>([]);
+  const [previewLocale, setPreviewLocale] = useState<string>('');
   const [includeFeatureGraphic, setIncludeFeatureGraphic] = useState(false);
   const [format, setFormat] = useState<'auto' | 'png' | 'jpeg'>('auto');
   const [quality, setQuality] = useState(90);
@@ -125,7 +149,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [jobError, setJobError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const featureArtboard = document.artboards.find((artboard) => artboard.kind === 'feature-graphic');
+  const featureArtboard = document.artboards.find(
+    (artboard) => artboard.kind === 'feature-graphic',
+  );
   const screenshotArtboards = document.artboards
     .map((artboard, index) => ({ artboard, index }))
     .filter(({ artboard }) => artboard.kind !== 'feature-graphic');
@@ -134,6 +160,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (!open) return;
     setTargetIds(defaultTargetIds(document));
     setSelectedArtboardIds(screenshotArtboards.map(({ artboard }) => artboard.id));
+    const locales = enabledLocales(document).map((locale) => locale.id);
+    setSelectedLocales(locales.length > 0 ? locales : [sourceLocaleOf(document)]);
+    setPreviewLocale(locales[0] ?? sourceLocaleOf(document));
     setIncludeFeatureGraphic(Boolean(featureArtboard));
     setJob(null);
     setJobError(null);
@@ -146,18 +175,26 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   }, [open, selectedArtboardIds.length, screenshotArtboards]);
 
   useEffect(() => {
-    if (!job || job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+    if (
+      !job ||
+      job.status === 'completed' ||
+      job.status === 'failed' ||
+      job.status === 'cancelled'
+    ) {
       return;
     }
     const timer = setInterval(() => {
       void (async () => {
         try {
           const response = await fetch(`/api/v1/exports/${job.id}`, { cache: 'no-store' });
-          const body = (await response.json().catch(() => null)) as
-            | { job?: ExportJobView; error?: { message?: string } }
-            | null;
+          const body = (await response.json().catch(() => null)) as {
+            job?: ExportJobView;
+            error?: { message?: string };
+          } | null;
           if (!response.ok || !body?.job) {
-            setJobError(body?.error?.message ?? `Could not read export status (${response.status}).`);
+            setJobError(
+              body?.error?.message ?? `Could not read export status (${response.status}).`,
+            );
             return;
           }
           setJob(body.job);
@@ -175,11 +212,17 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   }, [job]);
 
   const targets = useMemo(
-    () => targetIds.map((id) => ALL_TARGETS.find((target) => target.id === id)).filter(Boolean) as StoreTarget[],
+    () =>
+      targetIds
+        .map((id) => ALL_TARGETS.find((target) => target.id === id))
+        .filter(Boolean) as StoreTarget[],
     [targetIds],
   );
   const targetSnapshots = useMemo(() => targets.map(targetSnapshot), [targets]);
-  const specifications = useMemo(() => specificationsForTargets(targetSnapshots), [targetSnapshots]);
+  const specifications = useMemo(
+    () => specificationsForTargets(targetSnapshots),
+    [targetSnapshots],
+  );
   const artboardSelection = useMemo(() => {
     const ids = [...selectedArtboardIds];
     if (includeFeatureGraphic && featureArtboard) ids.push(featureArtboard.id);
@@ -194,9 +237,19 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       includeFeatureGraphic,
       format,
       quality,
-      locale: 'en-US',
+      locale: selectedLocales[0] ?? sourceLocaleOf(document),
+      locales: selectedLocales,
     }),
-    [release?.id, targets, artboardSelection, includeFeatureGraphic, format, quality],
+    [
+      release?.id,
+      targets,
+      artboardSelection,
+      includeFeatureGraphic,
+      format,
+      quality,
+      selectedLocales,
+      document,
+    ],
   );
 
   const validation = useMemo(
@@ -244,11 +297,31 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     [document, request, targetSnapshots],
   );
 
-  const selectedStores = STORE_ORDER.filter((storeId) => targets.some((target) => target.storeId === storeId));
+  const selectedStores = STORE_ORDER.filter((storeId) =>
+    targets.some((target) => target.storeId === storeId),
+  );
   const activePreviewStore = selectedStores.includes(previewStore)
     ? previewStore
     : (selectedStores[0] ?? previewStore);
-  const previewTarget = targets.find((target) => target.storeId === activePreviewStore) ?? targets[0];
+  const previewTarget =
+    targets.find((target) => target.storeId === activePreviewStore) ?? targets[0];
+  const activePreviewLocale = selectedLocales.includes(previewLocale)
+    ? previewLocale
+    : (selectedLocales[0] ?? sourceLocaleOf(document));
+  const previewDocument = useMemo(
+    () => resolveLocalizedDocument(document, activePreviewLocale).document,
+    [document, activePreviewLocale],
+  );
+
+  function toggleLocale(localeId: string) {
+    setSelectedLocales((current) =>
+      current.includes(localeId)
+        ? current.length > 1
+          ? current.filter((entry) => entry !== localeId)
+          : current
+        : [...current, localeId],
+    );
+  }
 
   function toggleTarget(id: string) {
     setTargetIds((current) =>
@@ -280,12 +353,15 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           idempotencyKey: `export-${release.id}-${Date.now()}`,
         }),
       });
-      const body = (await response.json().catch(() => null)) as
-        | { job?: ExportJobView; error?: { message?: string; details?: { issues?: ExportIssue[] } } }
-        | null;
+      const body = (await response.json().catch(() => null)) as {
+        job?: ExportJobView;
+        error?: { message?: string; details?: { issues?: ExportIssue[] } };
+      } | null;
       if (!response.ok || !body?.job) {
         const detail = body?.error?.details?.issues?.[0]?.message;
-        throw new Error(detail ?? body?.error?.message ?? `Export failed to start (${response.status}).`);
+        throw new Error(
+          detail ?? body?.error?.message ?? `Export failed to start (${response.status}).`,
+        );
       }
       setJob(body.job);
       toast.info('Export queued', { description: `${body.job.fileCount} files will be rendered.` });
@@ -301,9 +377,10 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     setJobError(null);
     try {
       const response = await fetch(`/api/v1/exports/${job.id}/cancel`, { method: 'POST' });
-      const body = (await response.json().catch(() => null)) as
-        | { job?: ExportJobView; error?: { message?: string } }
-        | null;
+      const body = (await response.json().catch(() => null)) as {
+        job?: ExportJobView;
+        error?: { message?: string };
+      } | null;
       if (!response.ok || !body?.job) throw new Error(body?.error?.message ?? 'Could not cancel.');
       setJob(body.job);
     } catch (error) {
@@ -316,9 +393,10 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     setJobError(null);
     try {
       const response = await fetch(`/api/v1/exports/${job.id}/retry`, { method: 'POST' });
-      const body = (await response.json().catch(() => null)) as
-        | { job?: ExportJobView; error?: { message?: string } }
-        | null;
+      const body = (await response.json().catch(() => null)) as {
+        job?: ExportJobView;
+        error?: { message?: string };
+      } | null;
       if (!response.ok || !body?.job) throw new Error(body?.error?.message ?? 'Could not retry.');
       setJob(body.job);
     } catch (error) {
@@ -357,8 +435,12 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   return (
                     <div key={storeId} className="rounded-lg border border-[var(--border)] p-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-semibold text-[var(--foreground)]">{specification.name}</p>
-                        <Badge variant="outline" className="text-[8px]">v{specification.version}</Badge>
+                        <p className="text-[11px] font-semibold text-[var(--foreground)]">
+                          {specification.name}
+                        </p>
+                        <Badge variant="outline" className="text-[8px]">
+                          v{specification.version}
+                        </Badge>
                       </div>
                       <p className="mt-0.5 text-[9px] text-[var(--muted-foreground)]">
                         Verified {specification.verifiedAt}
@@ -398,7 +480,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   variant="ghost"
                   size="sm"
                   className="h-6 px-2 text-[9px]"
-                  onClick={() => setSelectedArtboardIds(screenshotArtboards.map(({ artboard }) => artboard.id))}
+                  onClick={() =>
+                    setSelectedArtboardIds(screenshotArtboards.map(({ artboard }) => artboard.id))
+                  }
                 >
                   Select all {screenshotArtboards.length}
                 </Button>
@@ -429,7 +513,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <div className="rounded-lg border border-[var(--border)] p-2">
                 <div className="flex items-center gap-2 text-[10px]">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-[var(--foreground)]">Google Play feature graphic</span>
+                    <span className="block font-medium text-[var(--foreground)]">
+                      Google Play feature graphic
+                    </span>
                     <span className="block text-[9px] text-[var(--muted-foreground)]">
                       Dedicated 1024×500 JPEG or 24-bit PNG without alpha.
                     </span>
@@ -460,6 +546,44 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   )}
                 </div>
               </div>
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                  Locales
+                </p>
+                <span className="text-[9px] text-[var(--muted-foreground)]">
+                  {selectedLocales.length} selected
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {enabledLocales(document).map((locale) => {
+                  const active = selectedLocales.includes(locale.id);
+                  return (
+                    <button
+                      key={locale.id}
+                      type="button"
+                      onClick={() => toggleLocale(locale.id)}
+                      aria-pressed={active}
+                      aria-label={`Include ${locale.name}`}
+                      className={cn(
+                        'rounded-full border px-2.5 py-1 text-[9px] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]',
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-soft-foreground)]'
+                          : 'border-[var(--border)] text-[var(--muted-foreground)]',
+                      )}
+                    >
+                      {locale.nativeName} · {locale.id}
+                      {locale.direction === 'rtl' ? ' · RTL' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[9px] leading-4 text-[var(--muted-foreground)]">
+                Every store target × locale produces its own folder and manifest entries. Store
+                locale mappings are applied where configured.
+              </p>
             </section>
 
             <section className="grid grid-cols-2 gap-2">
@@ -497,10 +621,16 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   Validation
                 </p>
                 <div className="flex gap-1">
-                  <Badge variant={validation.blockers > 0 ? 'danger' : 'success'} className="text-[8px]">
+                  <Badge
+                    variant={validation.blockers > 0 ? 'danger' : 'success'}
+                    className="text-[8px]"
+                  >
                     {validation.blockers} blockers
                   </Badge>
-                  <Badge variant={validation.warnings > 0 ? 'warning' : 'outline'} className="text-[8px]">
+                  <Badge
+                    variant={validation.warnings > 0 ? 'warning' : 'outline'}
+                    className="text-[8px]"
+                  >
                     {validation.warnings} warnings
                   </Badge>
                   <Badge variant="outline" className="text-[8px]">
@@ -510,7 +640,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               </div>
               <div className="max-h-52 space-y-1 overflow-y-auto">
                 {validation.issues.length === 0 ? (
-                  <p className="flex items-center gap-1.5 rounded border border-[var(--success)]/30 bg-[var(--success-soft)] px-2 py-1.5 text-[10px] text-[var(--success)]">
+                  <p className="border-[var(--success)]/30 flex items-center gap-1.5 rounded border bg-[var(--success-soft)] px-2 py-1.5 text-[10px] text-[var(--success)]">
                     <CheckCircle2 aria-hidden className="size-3" /> No technical issues found.
                   </p>
                 ) : null}
@@ -529,7 +659,8 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     >
                       {severityIcon(group.severity)}
                       <span className="min-w-0 flex-1">
-                        <span className="font-mono text-[8px] opacity-70">{issue.code}</span> {issue.message}
+                        <span className="font-mono text-[8px] opacity-70">{issue.code}</span>{' '}
+                        {issue.message}
                       </span>
                     </p>
                   )),
@@ -559,14 +690,30 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   ))}
                 </div>
               </div>
+              {selectedLocales.length > 1 ? (
+                <div className="flex flex-wrap gap-1">
+                  {selectedLocales.map((localeId) => (
+                    <Button
+                      key={localeId}
+                      type="button"
+                      variant={activePreviewLocale === localeId ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-6 px-2 text-[9px]"
+                      onClick={() => setPreviewLocale(localeId)}
+                    >
+                      {findLocale(document, localeId)?.nativeName ?? localeId}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               {previewTarget ? (
                 <StorePreview
-                  document={document}
+                  document={previewDocument}
                   assets={assets}
                   storeId={previewTarget.storeId}
                   targetLabel={previewTarget.label}
                   appName={project?.name ?? 'Appora demo'}
-                  locale={request.locale}
+                  locale={activePreviewLocale}
                   initialTheme="light"
                 />
               ) : (
@@ -585,14 +732,18 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               </p>
               <p className="mt-1 text-[9px] leading-4 text-[var(--muted-foreground)]">
                 {targets.length} target{targets.length === 1 ? '' : 's'} ×{' '}
-                {selectedArtboardIds.length} screenshot{selectedArtboardIds.length === 1 ? '' : 's'}
-                {includeFeatureGraphic ? ' + feature graphic' : ''}. Files are rendered at exact store
-                dimensions with flattened alpha and a SHA-256 manifest.
+                {selectedArtboardIds.length} screenshot{selectedArtboardIds.length === 1 ? '' : 's'}{' '}
+                × {selectedLocales.length} locale{selectedLocales.length === 1 ? '' : 's'}
+                {includeFeatureGraphic ? ' + feature graphic' : ''}. Files are rendered at exact
+                store dimensions with flattened alpha and a SHA-256 manifest.
               </p>
               {plan.length > 0 ? (
                 <div className="mt-2 max-h-28 overflow-y-auto rounded border border-[var(--border)] bg-[var(--surface)] p-1.5">
                   {plan.map((item) => (
-                    <p key={item.path} className="truncate font-mono text-[8px] text-[var(--muted-foreground)]">
+                    <p
+                      key={item.path}
+                      className="truncate font-mono text-[8px] text-[var(--muted-foreground)]"
+                    >
                       {item.path} · {item.width}×{item.height}
                     </p>
                   ))}
@@ -601,7 +752,10 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             </section>
 
             {job ? (
-              <section className="space-y-2 rounded-lg border border-[var(--border)] p-3" aria-live="polite">
+              <section
+                className="space-y-2 rounded-lg border border-[var(--border)] p-3"
+                aria-live="polite"
+              >
                 <div className="flex items-center justify-between gap-2 text-[10px]">
                   <span className="flex items-center gap-1.5 font-medium text-[var(--foreground)]">
                     {job.status === 'completed' ? (
@@ -615,7 +769,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                       ? `Rendering ${job.completedFiles}/${job.fileCount}`
                       : job.status[0]!.toUpperCase() + job.status.slice(1)}
                   </span>
-                  <span className="font-mono text-[9px] text-[var(--muted-foreground)]">{job.progress}%</span>
+                  <span className="font-mono text-[9px] text-[var(--muted-foreground)]">
+                    {job.progress}%
+                  </span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-muted)]">
                   <div
@@ -623,30 +779,45 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     style={{ width: `${job.progress}%` }}
                   />
                 </div>
-                {job.error ? <p className="text-[9px] leading-3 text-[var(--danger)]">{job.error}</p> : null}
-                {jobError ? <p className="text-[9px] leading-3 text-[var(--danger)]">{jobError}</p> : null}
+                {job.error ? (
+                  <p className="text-[9px] leading-3 text-[var(--danger)]">{job.error}</p>
+                ) : null}
+                {jobError ? (
+                  <p className="text-[9px] leading-3 text-[var(--danger)]">{jobError}</p>
+                ) : null}
                 {job.manifest ? (
                   <p className="text-[9px] text-[var(--muted-foreground)]">
                     Manifest: {job.manifest.files.length} files ·{' '}
-                    {job.manifest.specifications.map((spec) => `${spec.version}`).join(', ')} · checksums
-                    recorded.
+                    {job.manifest.specifications.map((spec) => `${spec.version}`).join(', ')} ·
+                    checksums recorded.
                   </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {job.downloadUrl ? (
                     <Button asChild variant="primary" size="sm">
                       <a href={job.downloadUrl}>
-                        <Download aria-hidden /> Download ZIP ({Math.round((job.zipBytes ?? 0) / 1024)} KiB)
+                        <Download aria-hidden /> Download ZIP (
+                        {Math.round((job.zipBytes ?? 0) / 1024)} KiB)
                       </a>
                     </Button>
                   ) : null}
                   {job.status === 'processing' || job.status === 'queued' ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={() => void cancelExport()}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void cancelExport()}
+                    >
                       <Square aria-hidden /> Cancel
                     </Button>
                   ) : null}
                   {job.status === 'failed' || job.status === 'cancelled' ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={() => void retryExport()}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void retryExport()}
+                    >
                       <RefreshCw aria-hidden /> Retry
                     </Button>
                   ) : null}
@@ -654,7 +825,10 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 {job.files.length > 0 ? (
                   <div className="max-h-24 overflow-y-auto rounded bg-[var(--surface-muted)] p-1.5">
                     {job.files.map((file) => (
-                      <p key={file.path} className="truncate font-mono text-[8px] text-[var(--muted-foreground)]">
+                      <p
+                        key={file.path}
+                        className="truncate font-mono text-[8px] text-[var(--muted-foreground)]"
+                      >
                         {file.path} · {file.width}×{file.height} · {file.checksum.slice(0, 12)}…
                       </p>
                     ))}
@@ -674,7 +848,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             variant="primary"
             onClick={() => void startExport()}
             loading={submitting}
-            disabled={!release || validation.blockers > 0 || validation.fileCount === 0 || submitting}
+            disabled={
+              !release || validation.blockers > 0 || validation.fileCount === 0 || submitting
+            }
           >
             <FileArchive aria-hidden />
             {validation.blockers > 0
@@ -684,8 +860,8 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </DialogFooter>
         {!release ? (
           <p className="text-center text-[9px] text-[var(--muted-foreground)]">
-            Demo fixtures can be validated and previewed, but only persisted project revisions can be
-            exported.
+            Demo fixtures can be validated and previewed, but only persisted project revisions can
+            be exported.
           </p>
         ) : null}
       </DialogContent>

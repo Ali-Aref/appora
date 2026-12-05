@@ -1,9 +1,11 @@
 import {
   isFeatureGraphicArtboard,
+  storeLocaleFor,
   type Artboard,
   type DesignDocument,
   type Paint,
 } from '@appora/design-document';
+import { findLocale } from '@appora/localization-core';
 import { captureSlotsForArtboard, resolveSemanticCapture } from '@appora/editor-core';
 import {
   canonicalSize,
@@ -12,12 +14,7 @@ import {
   type PixelSize,
   type StoreTarget,
 } from '@appora/store-specs';
-import type {
-  ExportFormat,
-  ExportPlanItem,
-  ExportSnapshot,
-  ExportTargetSnapshot,
-} from './types';
+import type { ExportFormat, ExportPlanItem, ExportSnapshot, ExportTargetSnapshot } from './types';
 
 /** Lowercase, ASCII-only, collision-safe path segment. */
 export function sanitizeFilename(input: string, fallback = 'screen', maxLength = 60): string {
@@ -26,6 +23,20 @@ export function sanitizeFilename(input: string, fallback = 'screen', maxLength =
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLength)
+    .replace(/-+$/g, '');
+  return normalized || fallback;
+}
+
+/**
+ * Locale folders keep their case (en-US, de-DE, fa-IR) because store tooling and
+ * translators rely on the familiar identifier. Unsafe characters are replaced.
+ */
+export function sanitizeLocaleFolder(input: string, fallback = 'locale', maxLength = 35): string {
+  const normalized = input
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, maxLength)
     .replace(/-+$/g, '');
@@ -76,6 +87,16 @@ function extensionFor(format: ExportFormat): string {
   return format === 'png' ? 'png' : 'jpg';
 }
 
+/** Deduplicated locales requested by a job; `locale` keeps older clients valid. */
+export function requestedLocales(request: {
+  locale?: string;
+  locales?: readonly string[];
+}): string[] {
+  const values =
+    request.locales && request.locales.length > 0 ? request.locales : [request.locale ?? 'en-US'];
+  return [...new Set(values)];
+}
+
 export type BuildPlanOptions = {
   /** Optional per-artboard device preset, used only for manifest hints. */
   presetIdsByArtboard?: Record<string, string | undefined>;
@@ -101,75 +122,91 @@ export function buildExportPlan(
     ? selectedFeatureGraphicArtboard(snapshot.document, snapshot.request.artboardIds)
     : undefined;
   const plan: ExportPlanItem[] = [];
+  const locales = requestedLocales(snapshot.request);
 
   for (const targetSnapshot of snapshot.targets) {
     const target = targetSnapshot.target;
     const format = resolveExportFormat(snapshot.request, target);
-    for (const { artboard, index } of artboards) {
-      const sourceSize: PixelSize = { width: artboard.width, height: artboard.height };
-      const orientation = orientationOf(sourceSize);
-      const size = canonicalSize(target, orientation);
-      plan.push({
-        order: plan.length + 1,
-        path: `${storeFolder(target.storeId)}/${snapshot.request.locale}/${targetSlug(target)}/${String(
-          index + 1,
-        ).padStart(2, '0')}-${sanitizeFilename(artboard.name, 'screenshot')}.${extensionFor(format)}`,
-        kind: 'screenshot',
-        storeId: target.storeId,
-        platform: target.platform,
-        storeName: targetSnapshot.storeName,
-        targetId: target.id,
-        targetLabel: target.label,
-        deviceClass: target.deviceClass,
-        specificationId: targetSnapshot.specificationId,
-        specificationVersion: targetSnapshot.specificationVersion,
-        locale: snapshot.request.locale,
-        artboardId: artboard.id,
-        artboardIndex: index,
-        artboardName: artboard.name,
-        width: size.width,
-        height: size.height,
-        format,
-        quality: snapshot.request.quality,
-        orientation,
-        transparency: target.transparency,
-      });
+    for (const locale of locales) {
+      const localeDefinition = findLocale(snapshot.document, locale);
+      const storeLocale = storeLocaleFor(localeDefinition, target.storeId, locale);
+      for (const { artboard, index } of artboards) {
+        const sourceSize: PixelSize = { width: artboard.width, height: artboard.height };
+        const orientation = orientationOf(sourceSize);
+        const size = canonicalSize(target, orientation);
+        plan.push({
+          order: plan.length + 1,
+          path: `${storeFolder(target.storeId)}/${sanitizeLocaleFolder(
+            storeLocale,
+            'locale',
+            35,
+          )}/${targetSlug(target)}/${String(index + 1).padStart(2, '0')}-${sanitizeFilename(
+            artboard.name,
+            'screenshot',
+          )}.${extensionFor(format)}`,
+          kind: 'screenshot',
+          storeId: target.storeId,
+          platform: target.platform,
+          storeName: targetSnapshot.storeName,
+          targetId: target.id,
+          targetLabel: target.label,
+          deviceClass: target.deviceClass,
+          specificationId: targetSnapshot.specificationId,
+          specificationVersion: targetSnapshot.specificationVersion,
+          locale,
+          storeLocale,
+          artboardId: artboard.id,
+          artboardIndex: index,
+          artboardName: artboard.name,
+          width: size.width,
+          height: size.height,
+          format,
+          quality: snapshot.request.quality,
+          orientation,
+          transparency: target.transparency,
+        });
+      }
     }
   }
 
   if (featureArtboard) {
-    const google = snapshot.targets.find(
-      (target) => target.target.storeId === 'google-play' && target.target.id === 'google:phone',
-    ) ??
-      snapshot.targets.find((target) => target.target.storeId === 'google-play');
+    const google =
+      snapshot.targets.find(
+        (target) => target.target.storeId === 'google-play' && target.target.id === 'google:phone',
+      ) ?? snapshot.targets.find((target) => target.target.storeId === 'google-play');
     if (google) {
       const format = resolveExportFormat(snapshot.request, google.target);
-      plan.push({
-        order: plan.length + 1,
-        path: `google-play/${snapshot.request.locale}/feature-graphic.${extensionFor(format)}`,
-        kind: 'feature-graphic',
-        storeId: 'google-play',
-        platform: 'android',
-        storeName: google.storeName,
-        targetId: 'google:feature-graphic',
-        targetLabel: 'Feature graphic',
-        deviceClass: 'feature-graphic',
-        specificationId: google.specificationId,
-        specificationVersion: google.specificationVersion,
-        locale: snapshot.request.locale,
-        artboardId: featureArtboard.artboard.id,
-        artboardIndex: featureArtboard.index,
-        artboardName: featureArtboard.artboard.name,
-        width: featureArtboard.artboard.width,
-        height: featureArtboard.artboard.height,
-        format,
-        quality: snapshot.request.quality,
-        orientation: orientationOf({
+      for (const locale of locales) {
+        const localeDefinition = findLocale(snapshot.document, locale);
+        const storeLocale = storeLocaleFor(localeDefinition, 'google-play', locale);
+        plan.push({
+          order: plan.length + 1,
+          path: `google-play/${sanitizeLocaleFolder(storeLocale, 'locale', 35)}/feature-graphic.${extensionFor(format)}`,
+          kind: 'feature-graphic',
+          storeId: 'google-play',
+          platform: 'android',
+          storeName: google.storeName,
+          targetId: 'google:feature-graphic',
+          targetLabel: 'Feature graphic',
+          deviceClass: 'feature-graphic',
+          specificationId: google.specificationId,
+          specificationVersion: google.specificationVersion,
+          locale,
+          storeLocale,
+          artboardId: featureArtboard.artboard.id,
+          artboardIndex: featureArtboard.index,
+          artboardName: featureArtboard.artboard.name,
           width: featureArtboard.artboard.width,
           height: featureArtboard.artboard.height,
-        }),
-        transparency: 'forbidden',
-      });
+          format,
+          quality: snapshot.request.quality,
+          orientation: orientationOf({
+            width: featureArtboard.artboard.width,
+            height: featureArtboard.artboard.height,
+          }),
+          transparency: 'forbidden',
+        });
+      }
     }
   }
 
@@ -181,18 +218,26 @@ export type PlannedCounts = {
   screenshots: number;
   featureGraphics: number;
   perTarget: Record<string, number>;
+  /** Screenshot count per target and requested locale. */
+  perTargetLocale: Record<string, Record<string, number>>;
 };
 
 export function countPlan(plan: readonly ExportPlanItem[]): PlannedCounts {
   const perTarget: Record<string, number> = {};
+  const perTargetLocale: Record<string, Record<string, number>> = {};
   for (const item of plan) {
-    if (item.kind === 'screenshot') perTarget[item.targetId] = (perTarget[item.targetId] ?? 0) + 1;
+    if (item.kind !== 'screenshot') continue;
+    perTarget[item.targetId] = (perTarget[item.targetId] ?? 0) + 1;
+    perTargetLocale[item.targetId] ??= {};
+    perTargetLocale[item.targetId]![item.locale] =
+      (perTargetLocale[item.targetId]![item.locale] ?? 0) + 1;
   }
   return {
     total: plan.length,
     screenshots: plan.filter((item) => item.kind === 'screenshot').length,
     featureGraphics: plan.filter((item) => item.kind === 'feature-graphic').length,
     perTarget,
+    perTargetLocale,
   };
 }
 

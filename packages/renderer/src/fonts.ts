@@ -1,4 +1,5 @@
 import type { DesignDocument, Layer } from '@appora/design-document';
+import { detectScript } from './text';
 
 export type RenderFont = {
   family: string;
@@ -74,7 +75,9 @@ export function fontString(family: string, weight: number, size: number): string
   return `normal ${weight} ${size}px "${family}"`;
 }
 
-export function collectDocumentFonts(document: DesignDocument): { family: string; weight: number }[] {
+export function collectDocumentFonts(
+  document: DesignDocument,
+): { family: string; weight: number }[] {
   const fonts = new Map<string, { family: string; weight: number }>();
   const add = (layer: Layer) => {
     if (layer.type === 'text') {
@@ -82,6 +85,11 @@ export function collectDocumentFonts(document: DesignDocument): { family: string
         family: layer.fontFamily,
         weight: layer.fontWeight,
       });
+      const script = detectScript(layer.text);
+      if (script === 'arabic' || script === 'mixed') {
+        // The renderer appends the pinned Arabic face to the canvas font stack.
+        fonts.set('Noto Sans Arabic:400', { family: 'Noto Sans Arabic', weight: 400 });
+      }
     }
     if (layer.type === 'group') layer.children.forEach(add);
   };
