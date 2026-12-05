@@ -146,7 +146,7 @@ export function createEmptyDocument(name = 'Untitled screenshot'): DesignDocumen
       },
     ],
     sharedLayers: [],
-    tokens: { colors: {}, typography: {}, radius: {} },
+    tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
     captureSlots: [],
     strings: [],
     variants: [],

@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BrandMark } from '@/components/brand';
+import { SaveTemplateDialog } from './save-template-dialog';
 import { createZip, dataUrlToBytes } from '@/lib/studio/zip';
 import { useStudio } from './studio-provider';
 
@@ -346,6 +347,16 @@ export function StudioTopbar() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {isProject && project ? (
+          <div className="hidden sm:block">
+            <SaveTemplateDialog
+              projectId={project.id}
+              projectName={project.name}
+              workspaceId={project.workspaceId}
+            />
+          </div>
+        ) : null}
 
         <Button asChild variant="primary" size="sm" className="ml-1">
           <Link href={isProject ? `/dashboard/projects/${project?.id}` : '/dashboard'}>

@@ -2,6 +2,7 @@
 
 import {
   type Artboard,
+  type BrandTokens,
   type CaptureSlot,
   type DesignDocument,
   type Layer,
@@ -10,6 +11,7 @@ import {
   createArtboard,
   createId,
   parseDesignDocument,
+  summarizeTokenBindings,
 } from '@appora/design-document';
 import {
   type DesignCommand,
@@ -48,12 +50,45 @@ export type StudioAsset = {
   kind?: 'capture' | 'starter';
 };
 
+export type StudioBrandFont = {
+  id: string;
+  family: string;
+  weight: number;
+  style: 'normal' | 'italic';
+  contentUrl: string;
+  mimeType?: string;
+};
+
+export type StudioBrandKit = {
+  id: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  tokens: BrandTokens;
+  logoAssetId?: string | null;
+  appIconAssetId?: string | null;
+  logoUrl?: string | null;
+  appIconUrl?: string | null;
+  fonts?: StudioBrandFont[];
+};
+
+export type BrandApplyPreview = {
+  kitId: string;
+  kitName: string;
+  layers: number;
+  artboards: number;
+  properties: number;
+  missingTokens: string[];
+};
+
 export type StudioInitialState =
   | {
       mode: 'demo';
       fixtureId: string;
       document?: DesignDocument;
       assets?: StudioAsset[];
+      brandKits?: StudioBrandKit[];
+      fonts?: StudioBrandFont[];
     }
   | {
       mode: 'project';
@@ -62,6 +97,8 @@ export type StudioInitialState =
       document: DesignDocument;
       revision: number;
       assets: StudioAsset[];
+      brandKits?: StudioBrandKit[];
+      fonts?: StudioBrandFont[];
     };
 
 export type StudioDraft = {
@@ -78,6 +115,8 @@ export type StudioState = {
   document: DesignDocument;
   revision: number;
   assets: StudioAsset[];
+  brandKits: StudioBrandKit[];
+  fonts: StudioBrandFont[];
   artboardIndex: number;
   selectedLayerId: string | null;
   selectedLayerIds: string[];
@@ -158,6 +197,8 @@ export type StudioState = {
   applyBulkOpacity: (opacity: number) => void;
   applyBulkFill: (fill: Paint) => void;
   applyBulkTextColor: (color: string) => void;
+  brandPreview: (kitId: string) => BrandApplyPreview | null;
+  applyBrandKit: (kitId: string) => BrandApplyPreview | null;
   execute: (command: DesignCommand) => void;
   runCommands: (label: string, commands: DesignCommand[]) => void;
   beginDrag: (label?: string) => void;
@@ -440,6 +481,8 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
         initial.mode === 'project'
           ? initial.assets
           : (initial.assets ?? fixtureAssets(initial.fixtureId)),
+      brandKits: initial.brandKits ?? [],
+      fonts: initial.fonts ?? [],
       artboardIndex: 0,
       selectedLayerId: null,
       selectedLayerIds: [],
@@ -913,6 +956,35 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
             patch: { color },
           })),
         );
+      },
+
+      brandPreview: (kitId) => {
+        const kit = get().brandKits.find((item) => item.id === kitId);
+        if (!kit) return null;
+        const summary = summarizeTokenBindings(get().document);
+        return {
+          kitId,
+          kitName: kit.name,
+          layers: summary.layers,
+          artboards: summary.artboards,
+          properties: summary.properties,
+          missingTokens: [],
+        };
+      },
+
+      applyBrandKit: (kitId) => {
+        const kit = get().brandKits.find((item) => item.id === kitId);
+        if (!kit) return null;
+        const summary = summarizeTokenBindings(get().document);
+        runCommands('Apply brand kit', [{ type: 'theme.apply', tokens: kit.tokens }]);
+        return {
+          kitId,
+          kitName: kit.name,
+          layers: summary.layers,
+          artboards: summary.artboards,
+          properties: summary.properties,
+          missingTokens: [],
+        };
       },
 
       execute: (command) => {

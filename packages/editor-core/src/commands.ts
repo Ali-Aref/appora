@@ -1,8 +1,10 @@
-import { produce, type Draft } from 'immer';
+import { produce, current, type Draft } from 'immer';
 import {
+  applyBrandTokens,
   artboardPanoramaOffset,
   createId,
   type Artboard,
+  type BrandTokens,
   type CaptureSlot,
   type DesignDocument,
   type IconName,
@@ -68,6 +70,8 @@ export type LayerGroupBox = {
 export type DesignCommand =
   | { type: 'document.rename'; name: string }
   | { type: 'document.panorama.configure'; enabled: boolean }
+  | { type: 'document.tokens.set'; tokens: BrandTokens }
+  | { type: 'theme.apply'; tokens: BrandTokens }
   | { type: 'artboard.add'; artboard: Artboard; index?: number }
   | { type: 'artboard.delete'; artboardId: string }
   | { type: 'artboard.duplicate'; artboardId: string; newArtboardId: string; name?: string }
@@ -382,6 +386,20 @@ export function applyDesignCommand(
         }
         return;
       }
+      case 'document.tokens.set': {
+        draft.tokens = JSON.parse(JSON.stringify(command.tokens)) as BrandTokens;
+        return;
+      }
+      case 'theme.apply': {
+        const applied = applyBrandTokens(
+          current(draft as unknown as DesignDocument) as DesignDocument,
+          command.tokens,
+        );
+        draft.tokens = JSON.parse(JSON.stringify(command.tokens)) as BrandTokens;
+        draft.artboards = applied.document.artboards as Draft<DesignDocument>['artboards'];
+        draft.sharedLayers = applied.document.sharedLayers as Draft<DesignDocument>['sharedLayers'];
+        return;
+      }
       case 'artboard.add': {
         const index =
           command.index === undefined
@@ -497,6 +515,7 @@ export function applyDesignCommand(
       case 'artboard.background.set': {
         const artboard = requireArtboard(draft.artboards, command.artboardId);
         artboard.background = { type: 'solid', color: command.color };
+        delete artboard.backgroundToken;
         return;
       }
       case 'artboard.responsive.apply': {
@@ -619,6 +638,20 @@ export function applyDesignCommand(
           command.layerId,
         );
         Object.assign(layer, command.patch);
+        if (layer.bindings) {
+          const next = { ...layer.bindings };
+          if (command.patch.color !== undefined) delete next.color;
+          if (
+            command.patch.fontFamily !== undefined ||
+            command.patch.fontWeight !== undefined ||
+            command.patch.fontSize !== undefined ||
+            command.patch.lineHeight !== undefined
+          ) {
+            delete next.typography;
+          }
+          if (Object.keys(next).length === 0) delete layer.bindings;
+          else layer.bindings = next;
+        }
         return;
       }
       case 'layer.rename.set': {
@@ -911,6 +944,11 @@ export function applyDesignCommand(
         if (width !== undefined) layer.width = requirePositive(width, 'Width');
         if (height !== undefined) layer.height = requirePositive(height, 'Height');
         Object.assign(layer, rest);
+        if (layer.bindings && command.patch.radius !== undefined) {
+          const { radius: _radius, ...remaining } = layer.bindings;
+          if (Object.keys(remaining).length === 0) delete layer.bindings;
+          else layer.bindings = remaining;
+        }
         return;
       }
       case 'shape.fill.set': {
@@ -919,6 +957,11 @@ export function applyDesignCommand(
           command.layerId,
         );
         layer.fill = command.fill;
+        if (layer.bindings) {
+          const { fill: _fill, ...rest } = layer.bindings;
+          if (Object.keys(rest).length === 0) delete layer.bindings;
+          else layer.bindings = rest;
+        }
         return;
       }
       case 'shape.style.set': {
@@ -930,6 +973,13 @@ export function applyDesignCommand(
         if (width !== undefined) layer.width = requirePositive(width, 'Width');
         if (height !== undefined) layer.height = requirePositive(height, 'Height');
         Object.assign(layer, rest);
+        if (layer.bindings) {
+          const next = { ...layer.bindings };
+          if (command.patch.fill !== undefined) delete next.fill;
+          if (command.patch.radius !== undefined) delete next.radius;
+          if (Object.keys(next).length === 0) delete layer.bindings;
+          else layer.bindings = next;
+        }
         return;
       }
       case 'captureSlot.asset.set': {
@@ -991,6 +1041,10 @@ export function commandLabel(command: DesignCommand): string {
       return 'Rename project';
     case 'document.panorama.configure':
       return 'Configure panorama';
+    case 'document.tokens.set':
+      return 'Update brand tokens';
+    case 'theme.apply':
+      return 'Apply brand kit';
     case 'artboard.add':
       return 'Add artboard';
     case 'artboard.delete':

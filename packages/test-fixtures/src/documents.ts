@@ -186,6 +186,8 @@ const phoneDocument: DesignDocument = {
       body: { family: 'Inter', weight: 400, size: 38, lineHeight: 1.35 },
     },
     radius: { card: 32, pill: 999 },
+    gradients: {},
+    styles: {},
   },
   captureSlots: [
     {
@@ -284,7 +286,7 @@ const tabletDocument: DesignDocument = {
     ),
   ],
   sharedLayers: [],
-  tokens: { colors: {}, typography: {}, radius: {} },
+  tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [
     {
       id: 'slot_tablet_dashboard',
@@ -423,7 +425,7 @@ const panoramaDocument: DesignDocument = {
     ),
   ],
   sharedLayers: [panoramaGroup, panoramaDevice],
-  tokens: { colors: {}, typography: {}, radius: {} },
+  tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [
     {
       id: 'slot_panorama',
@@ -538,7 +540,7 @@ const rtlDocument: DesignDocument = {
     ),
   ],
   sharedLayers: [],
-  tokens: { colors: {}, typography: {}, radius: {} },
+  tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],
   strings: [
     { id: 'str_headline', value: 'درآمد خود را هوشمندانه مدیریت کنید', locale: 'fa-IR', direction: 'rtl' },
@@ -711,7 +713,7 @@ const featureDocument: DesignDocument = {
     ),
   ],
   sharedLayers: [],
-  tokens: { colors: {}, typography: {}, radius: {} },
+  tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],
   strings: [],
   variants: [],
@@ -841,6 +843,8 @@ const responsiveDocument: DesignDocument = {
     colors: { accent: '#2DD4BF', background: '#0B1020', ink: '#FFFFFF' },
     typography: {},
     radius: {},
+    gradients: {},
+    styles: {},
   },
   captureSlots: [
     {
@@ -949,7 +953,7 @@ const benchmarkDocument: DesignDocument = {
     ),
   ],
   sharedLayers: [],
-  tokens: { colors: {}, typography: {}, radius: {} },
+  tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
   captureSlots: [],
   strings: [],
   variants: [],

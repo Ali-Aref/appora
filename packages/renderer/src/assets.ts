@@ -18,17 +18,41 @@ export async function loadAssetsFromUrls(
       if (!blob.type.startsWith('image/')) {
         throw new Error(`Render asset "${id}" is not an image (${blob.type || 'unknown'}).`);
       }
-      const bitmap = await createImageBitmap(blob);
-      const asset: RenderAsset = {
-        id,
-        source: bitmap,
-        width: bitmap.width,
-        height: bitmap.height,
-      };
+      let source: CanvasImageSource;
+      let width: number;
+      let height: number;
+      try {
+        const bitmap = await createImageBitmap(blob);
+        source = bitmap;
+        width = bitmap.width;
+        height = bitmap.height;
+      } catch {
+        // Some browsers do not decode SVG blobs through createImageBitmap.
+        // An HTMLImageElement is an equally valid CanvasImageSource.
+        const image = await loadImageElement(url);
+        source = image;
+        width = image.naturalWidth;
+        height = image.naturalHeight;
+      }
+      const asset: RenderAsset = { id, source, width, height };
       return [id, asset] as const;
     }),
   );
   return new Map(entries);
+}
+
+function loadImageElement(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    if (typeof Image === 'undefined') {
+      reject(new Error('Image decoding is unavailable in this environment.'));
+      return;
+    }
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('The image could not be decoded.'));
+    image.src = url;
+  });
 }
 
 export function disposeRenderAssets(assets: RenderAssets): void {

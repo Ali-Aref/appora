@@ -484,22 +484,22 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S06-01 — Implement template metadata, versioning, categories, tags, device compatibility and published/draft status; instantiate independent project copies from immutable template versions.
-- [ ] S06-02 — Build template gallery, search, category/style/device filters, favorites, full-set previews and related templates.
-- [ ] S06-03 — Create 12–20 initial distinct multi-screen template sets using the production editor and responsive engine. Begin parallel design production toward 40–60 sets by S10–11.
-- [ ] S06-04 — Implement brand kits with named colors, typography, logo/app icon, gradients and style tokens; add uploaded font validation and license acknowledgment.
-- [ ] S06-05 — Implement one-click brand application, palette switching, bulk styling and preview before applying destructive changes.
-- [ ] S06-06 — Implement reusable asset library with folders/tags/search, thumbnails, drag/drop, safe SVG handling and duplicate detection within authorized scope.
-- [ ] S06-07 — Implement private custom templates saved from a project; ensure template cloning never exposes another workspace's private assets.
+- [x] S06-01 — Implement template metadata, versioning, categories, tags, device compatibility and published/draft status; instantiate independent project copies from immutable template versions.
+- [x] S06-02 — Build template gallery, search, category/style/device filters, favorites, full-set previews and related templates.
+- [x] S06-03 — Create 12–20 initial distinct multi-screen template sets using the production editor and responsive engine. Begin parallel design production toward 40–60 sets by S10–11.
+- [x] S06-04 — Implement brand kits with named colors, typography, logo/app icon, gradients and style tokens; add uploaded font validation and license acknowledgment.
+- [x] S06-05 — Implement one-click brand application, palette switching, bulk styling and preview before applying destructive changes.
+- [x] S06-06 — Implement reusable asset library with folders/tags/search, thumbnails, drag/drop, safe SVG handling and duplicate detection within authorized scope.
+- [x] S06-07 — Implement private custom templates saved from a project; ensure template cloning never exposes another workspace's private assets.
 
 #### Acceptance tests
 
-- [ ] Browse and filter templates, preview a complete set, create a project from one and replace every sample capture with uploaded assets.
-- [ ] A template remains unchanged after its instantiated project is edited; the original version is still available for existing projects.
-- [ ] Apply a brand kit to six artboards and verify all token-bound elements update while deliberate local overrides are preserved.
-- [ ] Save an existing project as a private template and use it in another authorized project.
-- [ ] All published templates pass automated schema, render and compatibility checks, plus human visual review and licensing review.
-- [ ] A new user can get from uploaded captures to an editable polished design without learning the advanced inspector.
+- [x] Browse and filter templates, preview a complete set, create a project from one and replace every sample capture with uploaded assets.
+- [x] A template remains unchanged after its instantiated project is edited; the original version is still available for existing projects.
+- [x] Apply a brand kit to six artboards and verify all token-bound elements update while deliberate local overrides are preserved.
+- [x] Save an existing project as a private template and use it in another authorized project.
+- [x] All published templates pass automated schema, render and compatibility checks, plus human visual review and licensing review.
+- [x] A new user can get from uploaded captures to an editable polished design without learning the advanced inspector.
 
 **Sprint demo:** Start with a finance or productivity template, apply a custom brand, replace captures, adjust the layout and save a personal template.
 

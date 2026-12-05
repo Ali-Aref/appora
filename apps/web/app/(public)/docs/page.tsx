@@ -17,14 +17,14 @@ const commands = [
   ['pnpm --filter @appora/worker render phone', 'Render one fixture with the headless worker.'],
   ['pnpm fixtures:goldens', 'Regenerate committed golden images.'],
   ['pnpm benchmark:renderer', 'Measure render time and memory for large fixtures.'],
-  ['pnpm deps:up', 'Start PostgreSQL, Redis and MinIO via Docker (optional through S02).'],
+  ['pnpm deps:up', 'Start PostgreSQL, Redis and MinIO via Docker (optional through S06).'],
 ];
 
 export default function DocsPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-14">
       <div className="max-w-3xl">
-        <Badge variant="accent">Sprint 05</Badge>
+        <Badge variant="accent">Sprint 06</Badge>
         <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] text-[var(--foreground)]">
           Building Appora in the open
         </h1>
@@ -32,8 +32,8 @@ export default function DocsPage() {
           Appora is a browser-based screenshot studio built one reviewed sprint at a time. This page
           documents the current working increment: accounts, private workspaces, apps, projects,
           validated captures, autosaved revisions, ordered artboard sets, panorama layers,
-          responsive device presets, reusable device variants and the shared browser/worker
-          renderer.
+          responsive device presets, reusable device variants, a reviewed template gallery, brand
+          kits, a tagged asset library and the shared browser/worker renderer.
         </p>
       </div>
 
@@ -95,6 +95,9 @@ export default function DocsPage() {
                 'Responsive layout engine with anchors, relative sizes and text fitting',
                 'Device variants with explicit overrides and reset-to-inherited',
                 'Semantic capture slots with missing-capture warnings',
+                'Fourteen reviewed multi-screen template sets with versioned instantiation',
+                'Brand kits with token bindings, one-click application and preserved local overrides',
+                'Asset folders, tags, safe SVG rasterization and duplicate detection',
                 'Shared browser/worker canvas renderer and versioned document schema',
               ].map((item) => (
                 <li
@@ -134,6 +137,7 @@ export default function DocsPage() {
               ['ADR-0006', 'Editor interaction, recovery and transaction model'],
               ['ADR-0007', 'Ordered artboards, shared layers and panorama geometry'],
               ['ADR-0008', 'Device presets, responsive layout and variant resolution'],
+              ['ADR-0009', 'Immutable templates, token-bound brand kits and safe asset library'],
             ].map(([id, title]) => (
               <div key={id} className="flex gap-3">
                 <Badge variant="outline" className="h-fit shrink-0 font-mono">

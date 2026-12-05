@@ -47,6 +47,7 @@ export function createStarterDocument(input: {
           ],
         ),
         guides: [],
+        backgroundToken: 'background',
         layers: [
           makeShape('layer_decor_orb', 'Ambient orb', {
             width: 980,
@@ -58,6 +59,7 @@ export function createStarterDocument(input: {
             ]),
             transform: { x: 600, y: -420, rotation: 0, scaleX: 1, scaleY: 1 },
             opacity: 0.9,
+            bindings: { fill: 'accentGlow' },
           }),
           makeShape('layer_badge', 'Starter badge', {
             width: 330,
@@ -66,6 +68,7 @@ export function createStarterDocument(input: {
             fill: solid('rgba(255, 255, 255, 0.12)'),
             stroke: { color: 'rgba(255, 255, 255, 0.22)', width: 2 },
             transform: { x: 96, y: 120, rotation: 0, scaleX: 1, scaleY: 1 },
+            bindings: { fill: 'accent', radius: 'pill' },
           }),
           makeText('layer_badge_text', 'Badge text', {
             text: 'STARTER LAYOUT',
@@ -76,6 +79,7 @@ export function createStarterDocument(input: {
             color: '#E0E7FF',
             align: 'center',
             transform: { x: 111, y: 143, rotation: 0, scaleX: 1, scaleY: 1 },
+            bindings: { color: 'muted', typography: 'label' },
           }),
           makeText('layer_headline', 'Headline', {
             text: 'Your app,\nbeautifully presented.',
@@ -87,6 +91,7 @@ export function createStarterDocument(input: {
             color: '#FFFFFF',
             align: 'left',
             transform: { x: 96, y: 300, rotation: 0, scaleX: 1, scaleY: 1 },
+            bindings: { color: 'text', typography: 'display' },
           }),
           makeText('layer_subtitle', 'Subtitle', {
             text: 'This is a real, editable starter project. Replace the sample capture, change the copy and make the design yours.',
@@ -98,6 +103,7 @@ export function createStarterDocument(input: {
             color: '#C7D2FE',
             align: 'left',
             transform: { x: 96, y: 600, rotation: 0, scaleX: 1, scaleY: 1 },
+            bindings: { color: 'muted', typography: 'body' },
           }),
           {
             id: 'layer_phone',
@@ -128,6 +134,8 @@ export function createStarterDocument(input: {
       },
       typography: {},
       radius: {},
+      gradients: {},
+      styles: {},
     },
     captureSlots: [
       {

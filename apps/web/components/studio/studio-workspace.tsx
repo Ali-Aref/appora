@@ -26,6 +26,7 @@ export function StudioWorkspace() {
   const draftSavedAt = useStudio((state) => state.draftSavedAt);
   const restoreDraft = useStudio((state) => state.restoreDraft);
   const discardDraft = useStudio((state) => state.discardDraft);
+  const fonts = useStudio((state) => state.fonts);
   const store = useStudioStore();
 
   useEffect(() => {
@@ -133,6 +134,23 @@ export function StudioWorkspace() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--editor-chrome)] text-[var(--foreground)]">
+      {fonts.map((font) => (
+        <style key={font.id} data-appora-font={font.id}>{`@font-face {
+  font-family: "${font.family.replaceAll('"', '')}";
+  font-style: ${font.style};
+  font-weight: ${font.weight};
+  font-display: block;
+  src: url("${font.contentUrl}") format("${
+    font.mimeType === 'font/woff2'
+      ? 'woff2'
+      : font.mimeType === 'font/woff'
+        ? 'woff'
+        : font.mimeType === 'font/otf'
+          ? 'opentype'
+          : 'truetype'
+  }");
+}`}</style>
+      ))}
       <StudioTopbar />
       {draftAvailable ? (
         <div

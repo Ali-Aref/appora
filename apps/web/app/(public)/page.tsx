@@ -32,6 +32,16 @@ const capabilities = [
     body: 'Responsive anchors, text fitting and per-device variant overrides adapt a master design without stretching it.',
   },
   {
+    icon: Wand2,
+    title: 'Start from a reviewed set',
+    body: 'Fourteen multi-screen template sets with categories, filters, favorites and immutable versions you can instantiate safely.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Apply a brand in one click',
+    body: 'Named colours, typography, gradients and radii update token-bound layers while local overrides stay intact.',
+  },
+  {
     icon: Layers3,
     title: 'Editable by design',
     body: 'Text, shapes, images and device captures stay structured layers in a versioned document.',
@@ -78,7 +88,7 @@ export default function HomePage() {
           <div className="animate-in-up">
             <Badge variant="accent" className="mb-6 gap-1.5 px-3 py-1">
               <Sparkles aria-hidden className="size-3" />
-              Sprint 05 · responsive devices and variants
+              Sprint 06 · templates, brand kits and asset library
             </Badge>
             <h1 className="max-w-2xl text-balance text-[44px] font-semibold leading-[1.04] tracking-[-0.045em] text-[var(--foreground)] sm:text-[58px]">
               Store screenshots that look as good as your app.

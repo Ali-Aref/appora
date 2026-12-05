@@ -16,9 +16,14 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const workspace = await resolveWorkspace(user.id, url.searchParams.get('workspaceId'));
     const projectId = url.searchParams.get('projectId');
+    const filters = {
+      q: url.searchParams.get('q') ?? undefined,
+      folderId: url.searchParams.get('folderId') ?? undefined,
+      tag: url.searchParams.get('tag') ?? undefined,
+    };
     const assets = projectId
-      ? await listProjectAssets(user.id, projectId)
-      : await listWorkspaceAssets(user.id, workspace.id);
+      ? await listProjectAssets(user.id, projectId, filters)
+      : await listWorkspaceAssets(user.id, workspace.id, filters);
     return json({ assets });
   } catch (error) {
     return apiErrorResponse(error);
@@ -42,14 +47,27 @@ export async function POST(request: Request) {
     }
     const projectIdValue = form.get('projectId');
     const projectId = typeof projectIdValue === 'string' && projectIdValue ? projectIdValue : null;
+    const folderIdValue = form.get('folderId');
+    const folderId = typeof folderIdValue === 'string' && folderIdValue ? folderIdValue : null;
+    const tagsValue = form.get('tags');
+    const tags =
+      typeof tagsValue === 'string'
+        ? tagsValue
+            .split(',')
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+            .slice(0, 30)
+        : [];
     const asset = await storeUploadedCapture({
       userId: user.id,
       workspaceId: workspace.id,
       projectId,
+      folderId,
+      tags,
       originalName: file.name,
       bytes: Buffer.from(await file.arrayBuffer()),
     });
-    return json({ asset }, { status: 201 });
+    return json({ asset, duplicate: asset.duplicate === true }, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error);
   }

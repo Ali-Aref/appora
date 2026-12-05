@@ -1,4 +1,4 @@
-import type { DesignDocument } from '@appora/design-document';
+import type { BrandTokens, DesignDocument } from '@appora/design-document';
 import type { AppPlatform, WorkspaceRole } from '@appora/contracts';
 import {
   boolean,
@@ -147,6 +147,19 @@ export const designRevisions = pgTable(
   ],
 );
 
+export const assetFolders = pgTable(
+  'asset_folders',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('asset_folders_workspace_name_unique').on(table.workspaceId, table.name)],
+);
+
 export const assets = pgTable(
   'assets',
   {
@@ -155,6 +168,7 @@ export const assets = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    folderId: text('folder_id').references(() => assetFolders.id, { onDelete: 'set null' }),
     kind: text('kind').$type<'capture' | 'starter'>().notNull().default('capture'),
     originalName: text('original_name').notNull(),
     mimeType: text('mime_type').notNull(),
@@ -162,6 +176,7 @@ export const assets = pgTable(
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     sha256: text('sha256').notNull(),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
     storageKey: text('storage_key').notNull(),
     thumbnailKey: text('thumbnail_key').notNull(),
     createdBy: text('created_by')
@@ -174,7 +189,116 @@ export const assets = pgTable(
     index('assets_workspace_idx').on(table.workspaceId),
     index('assets_project_idx').on(table.projectId),
     index('assets_sha_idx').on(table.workspaceId, table.sha256),
+    index('assets_folder_idx').on(table.folderId),
   ],
+);
+
+export const templates = pgTable(
+  'templates',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    category: text('category').notNull().default('productivity'),
+    style: text('style').notNull().default('minimal'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    platforms: jsonb('platforms').$type<string[]>().notNull().default([]),
+    deviceFamilies: jsonb('device_families').$type<string[]>().notNull().default([]),
+    status: text('status').$type<'draft' | 'published'>().notNull().default('draft'),
+    currentVersion: integer('current_version').notNull().default(1),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('templates_workspace_idx').on(table.workspaceId),
+    index('templates_status_idx').on(table.status),
+    uniqueIndex('templates_workspace_name_unique').on(table.workspaceId, table.name),
+  ],
+);
+
+export const templateVersions = pgTable(
+  'template_versions',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => templates.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    document: jsonb('document').$type<DesignDocument>().notNull(),
+    changelog: text('changelog'),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('template_versions_template_version_unique').on(table.templateId, table.version),
+    index('template_versions_template_idx').on(table.templateId),
+  ],
+);
+
+export const templateFavorites = pgTable(
+  'template_favorites',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    templateId: text('template_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.templateId] })],
+);
+
+export const brandKits = pgTable(
+  'brand_kits',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    tokens: jsonb('tokens').$type<BrandTokens>().notNull(),
+    logoAssetId: text('logo_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    appIconAssetId: text('app_icon_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    fontIds: jsonb('font_ids').$type<string[]>().notNull().default([]),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('brand_kits_workspace_idx').on(table.workspaceId),
+    uniqueIndex('brand_kits_workspace_name_unique').on(table.workspaceId, table.name),
+  ],
+);
+
+export const fontAssets = pgTable(
+  'font_assets',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    family: text('family').notNull(),
+    weight: integer('weight').notNull().default(400),
+    style: text('style').$type<'normal' | 'italic'>().notNull().default('normal'),
+    license: text('license').notNull(),
+    licenseAcknowledged: boolean('license_acknowledged').notNull().default(false),
+    storageKey: text('storage_key').notNull(),
+    mimeType: text('mime_type').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [index('font_assets_workspace_idx').on(table.workspaceId)],
 );
 
 export const schemaMigrations = pgTable('schema_migrations', {
@@ -190,3 +314,9 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type ReleaseRow = typeof releases.$inferSelect;
 export type DesignRevisionRow = typeof designRevisions.$inferSelect;
 export type AssetRow = typeof assets.$inferSelect;
+export type AssetFolderRow = typeof assetFolders.$inferSelect;
+export type TemplateRow = typeof templates.$inferSelect;
+export type TemplateVersionRow = typeof templateVersions.$inferSelect;
+export type TemplateFavoriteRow = typeof templateFavorites.$inferSelect;
+export type BrandKitRow = typeof brandKits.$inferSelect;
+export type FontAssetRow = typeof fontAssets.$inferSelect;

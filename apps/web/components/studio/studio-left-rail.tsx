@@ -22,6 +22,7 @@ import {
   EyeOff,
   Frame,
   Image as ImageIcon,
+  Palette,
   Plus,
   Trash2,
   Upload,
@@ -33,11 +34,13 @@ import { AssetUploader, type UploadedAsset } from '@/components/workspace/asset-
 import { useStudio, useStudioStore } from './studio-provider';
 import { LayerList } from './layer-list';
 import { ArtboardThumbnail } from './artboard-thumbnail';
+import { StudioBrandPanel } from './studio-brand-panel';
 
 const tabs = [
   { id: 'assets', label: 'Assets', icon: ImageIcon },
   { id: 'layers', label: 'Layers', icon: Box },
   { id: 'devices', label: 'Devices', icon: Frame },
+  { id: 'brand', label: 'Brand', icon: Palette },
 ] as const;
 
 type TabId = (typeof tabs)[number]['id'];
@@ -77,7 +80,7 @@ export function StudioLeftRail() {
   }
 
   return (
-    <aside className="flex h-full w-[264px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
+    <aside className="relative z-40 flex h-full w-[264px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
       <div className="flex gap-1 border-b border-[var(--border)] p-2">
         {tabs.map((item) => (
           <button
@@ -100,6 +103,7 @@ export function StudioLeftRail() {
 
       {tab === 'layers' ? <LayerList /> : null}
       {tab === 'devices' ? <DevicesPanel /> : null}
+      {tab === 'brand' ? <StudioBrandPanel /> : null}
       {tab === 'assets' ? (
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
           <PanelTitle className="text-xs">

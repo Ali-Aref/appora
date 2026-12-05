@@ -22,6 +22,7 @@ import {
   Download,
   FolderKanban,
   LayoutDashboard,
+  LayoutTemplate,
   LogOut,
   Menu,
   Palette,
@@ -51,8 +52,9 @@ const primaryNav = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, exact: true },
   { href: '/dashboard/apps', label: 'Apps', icon: AppWindow },
   { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban },
+  { href: '/dashboard/templates', label: 'Templates', icon: LayoutTemplate },
   { href: '/dashboard/assets', label: 'Assets', icon: Boxes },
-  { href: '/dashboard/brand-kits', label: 'Brand kits', icon: Palette, later: 'S06' },
+  { href: '/dashboard/brand-kits', label: 'Brand kits', icon: Palette },
   { href: '/dashboard/exports', label: 'Exports', icon: Download, later: 'S07' },
 ] as const;
 

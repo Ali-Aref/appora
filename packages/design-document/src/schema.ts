@@ -86,6 +86,24 @@ export const responsiveLayoutSchema = z.object({
 
 export type ResponsiveLayout = z.infer<typeof responsiveLayoutSchema>;
 
+/**
+ * Optional brand-token bindings. A bound property is re-applied whenever a
+ * brand kit is applied. Editing that property manually removes its binding so
+ * deliberate local overrides survive later brand changes.
+ */
+export const tokenBindingSchema = z.object({
+  /** Key in `tokens.colors` or `tokens.gradients` used by shape fills. */
+  fill: z.string().min(1).max(80).optional(),
+  /** Key in `tokens.colors` used by text colour. */
+  color: z.string().min(1).max(80).optional(),
+  /** Key in `tokens.typography` used by text family/weight/size/line-height. */
+  typography: z.string().min(1).max(80).optional(),
+  /** Key in `tokens.radius` used by shape or image corner radius. */
+  radius: z.string().min(1).max(80).optional(),
+});
+
+export type TokenBinding = z.infer<typeof tokenBindingSchema>;
+
 const layerBaseSchema = z.object({
   id: idSchema,
   name: z.string().min(1).max(200),
@@ -98,6 +116,8 @@ const layerBaseSchema = z.object({
   panorama: z.boolean().default(false),
   /** Optional responsive constraints used when adapting to another device. */
   layout: responsiveLayoutSchema.optional(),
+  /** Optional brand-token bindings re-applied when a brand kit is chosen. */
+  bindings: tokenBindingSchema.optional(),
 });
 
 export const iconNameSchema = z.enum([
@@ -265,6 +285,8 @@ export const artboardSchema = z.object({
     .optional(),
   /** Store preset this artboard is designed for (master or variant). */
   devicePresetId: idSchema.optional(),
+  /** Key in `tokens.colors` or `tokens.gradients` used as the artboard background. */
+  backgroundToken: z.string().min(1).max(80).optional(),
 });
 
 export type Artboard = z.infer<typeof artboardSchema>;
@@ -283,6 +305,20 @@ export const brandTokensSchema = z.object({
     )
     .default({}),
   radius: z.record(z.string(), z.number().min(0)).default({}),
+  /** Named gradients usable by shape fills and artboard backgrounds. */
+  gradients: z.record(z.string(), paintSchema).default({}),
+  /** Named style bundles for quick palette switching. */
+  styles: z
+    .record(
+      z.string(),
+      z.object({
+        background: colorSchema.optional(),
+        surface: colorSchema.optional(),
+        text: colorSchema.optional(),
+        accent: colorSchema.optional(),
+      }),
+    )
+    .default({}),
 });
 
 export type BrandTokens = z.infer<typeof brandTokensSchema>;

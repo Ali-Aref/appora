@@ -33,7 +33,7 @@ function document(): DesignDocument {
       },
     ],
     sharedLayers: [],
-    tokens: { colors: {}, typography: {}, radius: {} },
+    tokens: { colors: {}, typography: {}, radius: {}, gradients: {}, styles: {} },
     captureSlots: [],
     strings: [],
     variants: [],

@@ -120,4 +120,95 @@ export const migrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS assets_sha_idx ON assets (workspace_id, sha256);
     `,
   },
+  {
+    version: 2,
+    name: 'templates, brand kits, fonts, asset folders and tags',
+    sql: `
+      CREATE TABLE IF NOT EXISTS templates (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        name text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        category text NOT NULL DEFAULT 'productivity',
+        style text NOT NULL DEFAULT 'minimal',
+        tags jsonb NOT NULL DEFAULT '[]'::jsonb,
+        platforms jsonb NOT NULL DEFAULT '[]'::jsonb,
+        device_families jsonb NOT NULL DEFAULT '[]'::jsonb,
+        status text NOT NULL DEFAULT 'draft',
+        current_version integer NOT NULL DEFAULT 1,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT templates_status_check CHECK (status IN ('draft', 'published'))
+      );
+      CREATE INDEX IF NOT EXISTS templates_workspace_idx ON templates (workspace_id);
+      CREATE INDEX IF NOT EXISTS templates_status_idx ON templates (status);
+      CREATE UNIQUE INDEX IF NOT EXISTS templates_workspace_name_unique ON templates (workspace_id, name);
+
+      CREATE TABLE IF NOT EXISTS template_versions (
+        id text PRIMARY KEY,
+        template_id text NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
+        version integer NOT NULL,
+        document jsonb NOT NULL,
+        changelog text,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS template_versions_template_version_unique
+        ON template_versions (template_id, version);
+      CREATE INDEX IF NOT EXISTS template_versions_template_idx ON template_versions (template_id);
+
+      CREATE TABLE IF NOT EXISTS template_favorites (
+        user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        template_id text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, template_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS brand_kits (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        name text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        tokens jsonb NOT NULL,
+        logo_asset_id text REFERENCES assets(id) ON DELETE SET NULL,
+        app_icon_asset_id text REFERENCES assets(id) ON DELETE SET NULL,
+        font_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS brand_kits_workspace_idx ON brand_kits (workspace_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS brand_kits_workspace_name_unique ON brand_kits (workspace_id, name);
+
+      CREATE TABLE IF NOT EXISTS font_assets (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        family text NOT NULL,
+        weight integer NOT NULL DEFAULT 400,
+        style text NOT NULL DEFAULT 'normal',
+        license text NOT NULL,
+        license_acknowledged boolean NOT NULL DEFAULT false,
+        storage_key text NOT NULL,
+        mime_type text NOT NULL,
+        byte_size integer NOT NULL,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS font_assets_workspace_idx ON font_assets (workspace_id);
+
+      CREATE TABLE IF NOT EXISTS asset_folders (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        name text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS asset_folders_workspace_name_unique
+        ON asset_folders (workspace_id, name);
+
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS folder_id text REFERENCES asset_folders(id) ON DELETE SET NULL;
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS tags jsonb NOT NULL DEFAULT '[]'::jsonb;
+      CREATE INDEX IF NOT EXISTS assets_folder_idx ON assets (folder_id);
+    `,
+  },
 ];

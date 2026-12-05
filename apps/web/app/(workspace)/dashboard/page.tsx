@@ -54,7 +54,7 @@ export default async function DashboardPage({
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="accent">Sprint 05</Badge>
+            <Badge variant="accent">Sprint 06</Badge>
             <span className="text-[11px] text-[var(--muted-foreground)]">
               Signed in as {user.email}
             </span>
@@ -63,8 +63,8 @@ export default async function DashboardPage({
             {workspace.name}
           </h1>
           <p className="mt-2 max-w-2xl text-[13px] leading-6 text-[var(--muted-foreground)]">
-            Real apps, projects, captures and autosaved revisions. Start with a starter layout,
-            replace the sample capture, then export a store-sized PNG.
+            Real apps, projects, captures and autosaved revisions. Start from a reviewed template,
+            apply your brand, replace the sample captures, then export a store-sized PNG.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

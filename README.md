@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 05 — device frame library and responsive layout engine**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 06 — template gallery, brand kits and asset library**.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -39,7 +39,9 @@ pnpm fixtures:assets
 | `/dashboard` | Workspace overview with real apps, projects, assets and quick start |
 | `/dashboard/apps` | App listing, creation, rename, duplicate and delete |
 | `/dashboard/projects` | Searchable project listing and project creation |
-| `/dashboard/assets` | Private capture library with drag/drop upload and deletion policy |
+| `/dashboard/templates` | Reviewed template gallery with search, filters, favorites, full-set preview and instantiation |
+| `/dashboard/brand-kits` | Named colours, typography, gradients, logo/icon assets and licensed fonts |
+| `/dashboard/assets` | Private capture library with folders, tags, search, safe SVG and duplicate detection |
 | `/studio/[projectId]` | Persisted project editor with autosave, conflict handling and exact-size PNG export |
 | `/studio` | Renderer fixture studio (still no persistence; useful for renderer inspection) |
 | `/design-system` | Tokens, components, themes, focus and overlay states |
@@ -127,12 +129,14 @@ Key decisions:
 - **Documents:** engine-independent, versioned JSON with explicit migrations. Konva/DOM state is never serialized. See [ADR-0003](./docs/adr/0003-design-document-and-migrations.md).
 - **Runtime boundaries:** one Next.js app plus one long-lived worker; Route Handlers validate and enqueue, they do not render inline. See [ADR-0001](./docs/adr/0001-monorepo-and-runtime-boundaries.md).
 - **Auth/storage:** Auth.js with JWT sessions, server-only membership checks, private assets and optimistic concurrency. See [ADR-0004](./docs/adr/0004-auth-storage-and-server-boundaries.md) and [ADR-0005](./docs/adr/0005-sprint-02-persistence-and-uploads.md).
-- **Persistence:** PostgreSQL in deployment, embedded PGlite locally/CI, Drizzle schema and append-only SQL migrations. No external service is required to run Sprint 02.
-- **Uploads:** authenticated multipart route, PNG/JPEG signature and Sharp decode validation, metadata stripping, thumbnails, 20MB/40MP limits and workspace-checked private read routes.
+- **Persistence:** PostgreSQL in deployment, embedded PGlite locally/CI, Drizzle schema and append-only SQL migrations. No external service is required to run Sprint 06.
+- **Uploads:** authenticated multipart route, PNG/JPEG signature and Sharp decode validation, conservative SVG sanitization then rasterization, metadata stripping, thumbnails, 20MB/40MP limits, workspace-scoped duplicate detection and private read routes.
+- **Templates:** built-in sets are immutable, code-defined versions; private templates snapshot a saved project revision into `template_versions`. Instantiation deep-clones the version and generates fresh workspace-owned sample captures, so editing a project never mutates the template and no private asset crosses a workspace boundary.
+- **Brand kits:** tokens live in the document, and layers opt in with explicit `bindings`. Applying a kit is a single undoable command that updates only bound properties; editing a bound property removes that binding and preserves it as a deliberate override.
 
 ### Environment
 
-Copy `.env.example` to `.env` when you need to override defaults. Sprint 02 works without an environment file: it uses `AUTH_SECRET` development defaults, `.data/pglite` and private local storage. Set `DATABASE_URL` for PostgreSQL, `AUTH_SECRET` for a real deployment, and `APPORA_DATA_DIR` to relocate local data. Validation lives in `apps/web/lib/env.ts` and `apps/worker/src/env.ts`; secrets are never included in client bundles.
+Copy `.env.example` to `.env` when you need to override defaults. The current sprint works without an environment file: it uses `AUTH_SECRET` development defaults, `.data/pglite` and private local storage. Set `DATABASE_URL` for PostgreSQL, `AUTH_SECRET` for a real deployment, and `APPORA_DATA_DIR` to relocate local data. Validation lives in `apps/web/lib/env.ts` and `apps/worker/src/env.ts`; secrets are never included in client bundles.
 
 ### Local services
 
@@ -143,25 +147,25 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 05 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
+Sprint 06 does not require these services. Docker is provided for authors who prefer a shared PostgreSQL/Redis/MinIO stack or are preparing later sprints.
 
 ---
 
 ## Testing and quality gates
 
-- **Unit:** contracts, database migrations/constraints, design-document schema/migrations, editor commands/history, artboard and panorama commands, responsive layout anchors/sizes/text fitting, device variants and inheritance, semantic capture resolution, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, device frame styles/presets/aspect checks, ZIP ordering, text wrapping, fixture asset mapping, studio store recovery, UI components.
+- **Unit:** contracts, database migrations/constraints, design-document schema/migrations/token application, editor commands/history/theme bindings, artboard and panorama commands, responsive layout anchors/sizes/text fitting, device variants and inheritance, semantic capture resolution, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, device frame styles/presets/aspect checks, template catalog schema/render/compatibility checks, ZIP ordering, text wrapping, fixture asset mapping, studio store recovery, UI components.
 - **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, RTL lab, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
-Run the manual demo steps in [`docs/sprint-reviews/sprint-05.md`](./docs/sprint-reviews/sprint-05.md).
+Run the manual demo steps in [`docs/sprint-reviews/sprint-06.md`](./docs/sprint-reviews/sprint-06.md).
 
 ---
 
 ## Current scope and limitations
 
-Implemented through Sprint 05:
+Implemented through Sprint 06:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
@@ -180,16 +184,23 @@ Implemented through Sprint 05:
 - Responsive layout engine with anchors, relative sizes, min/max bounds and text shrink-to-fit; device preset adaptation reflows instead of stretching.
 - Device variants with explicit per-device overrides, inherited values and per-property or per-layer reset.
 - Semantic capture slots by platform, device family and locale, with explicit missing-capture warnings and an assignment UI.
+- Fourteen distinct built-in multi-screen template sets with categories, tags, styles, device compatibility, published status and immutable versions.
+- Template gallery with search, category/style/device filters, favorites, full-set canvas previews and related templates.
+- Independent project instantiation from a template version with generated, workspace-owned sample captures and capture slots ready to replace.
+- Private templates saved from the latest project revision, with draft/published status and workspace-scoped cloning.
+- Brand kits with named colours, typography tokens, gradients, radii, logo/app-icon assets and font upload validation plus licence acknowledgement.
+- Token-bound layers and artboards, one-click brand application with an impact preview, and automatic binding removal when a property is deliberately overridden.
+- Asset library folders, tags, search, inline metadata editing, safe SVG sanitization/rasterization and workspace-scoped duplicate detection.
 - Auth.js credentials sign-in/sign-up, JWT sessions and protected dashboard routes.
 - Workspaces, apps, projects, initial releases and immutable design revisions.
-- Private PNG/JPEG uploads with signature/decode validation, thumbnails, metadata stripping and ownership-checked read/delete routes.
+- Private PNG/JPEG/SVG uploads with signature/decode validation, safe SVG rasterization, thumbnails, metadata stripping and ownership-checked read/delete routes.
 - Persisted starter project layout, debounced autosave, explicit save state, optimistic conflict handling and exact-size PNG export.
 - Dashboard, apps, projects, assets and project studio pages with search, empty states and quick start.
 - Browser render lab, RTL lab, worker CLI, BullMQ skeleton and golden-image fixtures.
 
 Deferred deliberately:
 
-- Templates, brand kits, store validation, localized exports and release management/history UI — later sprints.
+- Store validation, localized exports and release management/history UI — later sprints.
 - S3-compatible production storage, OIDC identity and production hardening — later sprints.
 - Subscriptions, pricing, billing and payments are excluded from the product.
 
@@ -202,4 +213,7 @@ Known issues:
 - Native `100%` zoom on a 4K artboard can exceed available browser memory; preview uses a fit scale, exports are one artboard at a time.
 - Browser export is one PNG at a time. Worker batch rendering, ZIP packaging, store validation and localization arrive in later sprints.
 - Variant previews live in the Devices panel; the main canvas edits the master document, and variant overrides are set in the inspector.
+- Template sample captures are synthetic placeholders generated at instantiation; they are intentionally labelled and must be replaced with real app screenshots.
+- Built-in template sets are code-defined and versioned with the release. A future admin authoring flow can add new versions without changing existing projects.
+- Custom font files are validated and served only to workspace members; the renderer still refuses to silently fall back if a required family has not loaded.
 - Canvas shaping is verified in Chromium. Cross-browser differences are tracked for Sprint 11.
