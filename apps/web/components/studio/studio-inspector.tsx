@@ -13,6 +13,15 @@ import {
 } from '@appora/design-document';
 import type { RenderWarning } from '@appora/renderer';
 import {
+  checkCaptureAspect,
+  deviceFrameStyleLabel,
+  getDeviceFrame,
+  getDevicePreset,
+  listDeviceFrames,
+  listDevicePresets,
+  presetForFrame,
+} from '@appora/device-library';
+import {
   AlignCenterHorizontal,
   AlignCenterVertical,
   AlignEndHorizontal,
@@ -32,6 +41,7 @@ import {
 } from 'lucide-react';
 import { useStudio } from './studio-provider';
 import { layerBounds } from '@/lib/studio/bounds';
+import { useActiveVariantDocument } from '@/lib/studio/variants';
 import { ColorSwatch, PaintEditor } from './paint-editor';
 
 const typeLabels: Record<Layer['type'], string> = {
@@ -80,6 +90,7 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
   const applyBulkFill = useStudio((state) => state.applyBulkFill);
   const applyBulkTextColor = useStudio((state) => state.applyBulkTextColor);
   const renameLayer = useStudio((state) => state.renameLayer);
+  const activeVariantId = useStudio((state) => state.activeVariantId);
 
   const artboard = designDocument.artboards[artboardIndex];
   const layer = selectedLayerId ? (findLayer(designDocument, selectedLayerId) ?? null) : null;
@@ -100,7 +111,7 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
             Inspector
           </p>
           <Badge variant="outline">
-            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 04'}
+            {multi ? `${selectedLayerIds.length} selected` : 'Sprint 05'}
           </Badge>
         </div>
       </div>
@@ -340,6 +351,10 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
                   />
                 </label>
               </div>
+            ) : null}
+            <LayoutInspector layer={layer} />
+            {activeVariantId ? (
+              <VariantOverrideInspector layer={layer} variantId={activeVariantId} />
             ) : null}
           </div>
         )}
@@ -854,22 +869,67 @@ function DeviceInspector({
   assets,
 }: {
   layer: DeviceLayer;
-  assets: { id: string; originalName: string }[];
+  assets: { id: string; originalName: string; width: number; height: number }[];
 }) {
   const execute = useStudio((state) => state.execute);
+  const assignDeviceFrame = useStudio((state) => state.assignDeviceFrame);
   const style = (values: Partial<DeviceLayer>) =>
     execute({ type: 'device.style.set', layerId: layer.id, patch: values });
+
+  const frame = getDeviceFrame(layer.deviceId, layer.deviceVersion);
+  const preset = layer.presetId
+    ? getDevicePreset(layer.presetId)
+    : frame
+      ? presetForFrame(frame.id)
+      : undefined;
+  const capture = assets.find((asset) => asset.id === layer.captureAssetId);
+  const aspect =
+    capture && capture.width > 0 && capture.height > 0
+      ? checkCaptureAspect(layer.deviceId, layer.orientation, capture.width, capture.height)
+      : null;
+  const frames = listDeviceFrames();
+  const presets = listDevicePresets();
 
   return (
     <div className="space-y-3">
       <SectionLabel>Device</SectionLabel>
       <Field label="Frame" htmlFor="inspector-device">
-        <Input
+        <select
           id="inspector-device"
           value={layer.deviceId}
-          readOnly
-          className="font-mono text-xs"
-        />
+          onChange={(event) => assignDeviceFrame(layer.id, event.target.value, layer.presetId)}
+          className={selectClass}
+        >
+          {(['ios', 'android'] as const).map((platform) => (
+            <optgroup key={platform} label={platform === 'ios' ? 'iPhone & iPad' : 'Android'}>
+              {frames
+                .filter((item) => item.platform === platform)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {deviceFrameStyleLabel(item.style)}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </Field>
+      <Field label="Store preset" htmlFor="inspector-device-preset">
+        <select
+          id="inspector-device-preset"
+          value={preset?.id ?? ''}
+          onChange={(event) => {
+            const next = getDevicePreset(event.target.value);
+            if (next) assignDeviceFrame(layer.id, next.frameId, next.id);
+          }}
+          className={selectClass}
+        >
+          <option value="">Custom frame</option>
+          {presets.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name} · {item.capture.width}×{item.capture.height}
+            </option>
+          ))}
+        </select>
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <NumberField
@@ -942,6 +1002,260 @@ function DeviceInspector({
           ) : null}
         </select>
       </Field>
+      {aspect && !aspect.ok ? (
+        <p className="border-[var(--warning)]/40 flex items-start gap-1.5 rounded-md border bg-[var(--warning-soft)] p-2 text-[10px] leading-4 text-[var(--warning)]">
+          <AlertTriangle aria-hidden className="mt-0.5 size-3 shrink-0" />
+          {aspect.message}
+        </p>
+      ) : null}
+      {frame ? (
+        <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
+          {frame.licensing.license} · {deviceFrameStyleLabel(frame.style)} · v{frame.version}
+          {preset ? ` · ${preset.storeKey}` : ''}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function LayoutInspector({ layer }: { layer: Layer }) {
+  const setLayerLayout = useStudio((state) => state.setLayerLayout);
+  const execute = useStudio((state) => state.execute);
+  const layout = layer.layout ?? {};
+  const update = (patch: Parameters<typeof setLayerLayout>[1]) => setLayerLayout(layer.id, patch);
+
+  const optionalNumber = (
+    id: string,
+    label: string,
+    value: number | undefined,
+    key: 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight',
+  ) => (
+    <Field label={label} htmlFor={id}>
+      <Input
+        id={id}
+        type="number"
+        min={1}
+        placeholder="auto"
+        value={value ?? ''}
+        onChange={(event) => {
+          const next = event.target.valueAsNumber;
+          update({ [key]: Number.isFinite(next) && next > 0 ? next : undefined });
+        }}
+        className="h-8 font-mono text-[11px] tabular-nums"
+      />
+    </Field>
+  );
+
+  return (
+    <div className="space-y-3">
+      <SectionLabel>Responsive layout</SectionLabel>
+      <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
+        Applied when this artboard is adapted to another device preset. Anchors preserve edges;
+        relative sizes scale with the artboard instead of stretching artwork.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Horizontal anchor" htmlFor="inspector-layout-h">
+          <select
+            id="inspector-layout-h"
+            value={layout.horizontal ?? 'left'}
+            onChange={(event) =>
+              update({ horizontal: event.target.value as NonNullable<typeof layout.horizontal> })
+            }
+            className={selectClass}
+          >
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+            <option value="center">Center</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </Field>
+        <Field label="Vertical anchor" htmlFor="inspector-layout-v">
+          <select
+            id="inspector-layout-v"
+            value={layout.vertical ?? 'top'}
+            onChange={(event) =>
+              update({ vertical: event.target.value as NonNullable<typeof layout.vertical> })
+            }
+            className={selectClass}
+          >
+            <option value="top">Top</option>
+            <option value="bottom">Bottom</option>
+            <option value="center">Center</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </Field>
+        <Field label="Width mode" htmlFor="inspector-layout-width">
+          <select
+            id="inspector-layout-width"
+            value={layout.width ?? 'fixed'}
+            onChange={(event) =>
+              update({ width: event.target.value as NonNullable<typeof layout.width> })
+            }
+            className={selectClass}
+          >
+            <option value="fixed">Fixed</option>
+            <option value="relative">Relative</option>
+          </select>
+        </Field>
+        <Field label="Height mode" htmlFor="inspector-layout-height">
+          <select
+            id="inspector-layout-height"
+            value={layout.height ?? 'fixed'}
+            onChange={(event) =>
+              update({ height: event.target.value as NonNullable<typeof layout.height> })
+            }
+            className={selectClass}
+          >
+            <option value="fixed">Fixed</option>
+            <option value="relative">Relative</option>
+          </select>
+        </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {optionalNumber('inspector-layout-min-w', 'Min width', layout.minWidth, 'minWidth')}
+        {optionalNumber('inspector-layout-max-w', 'Max width', layout.maxWidth, 'maxWidth')}
+        {optionalNumber('inspector-layout-min-h', 'Min height', layout.minHeight, 'minHeight')}
+        {optionalNumber('inspector-layout-max-h', 'Max height', layout.maxHeight, 'maxHeight')}
+      </div>
+      {layer.type === 'text' ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Text fitting" htmlFor="inspector-text-fit">
+            <select
+              id="inspector-text-fit"
+              value={layer.autoFit ?? 'none'}
+              onChange={(event) =>
+                execute({
+                  type: 'text.style.set',
+                  layerId: layer.id,
+                  patch: { autoFit: event.target.value as 'none' | 'shrink' },
+                })
+              }
+              className={selectClass}
+            >
+              <option value="none">Wrap</option>
+              <option value="shrink">Shrink to fit</option>
+            </select>
+          </Field>
+          <NumberField
+            id="inspector-text-min-font"
+            label="Min font size"
+            value={layer.minFontSize ?? 16}
+            min={4}
+            onChange={(minFontSize) =>
+              execute({ type: 'text.style.set', layerId: layer.id, patch: { minFontSize } })
+            }
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function VariantOverrideInspector({ layer, variantId }: { layer: Layer; variantId: string }) {
+  const document = useStudio((state) => state.document);
+  const setVariantOverride = useStudio((state) => state.setVariantOverride);
+  const resetVariantOverride = useStudio((state) => state.resetVariantOverride);
+  const resolved = useActiveVariantDocument();
+  const variant = document.variants.find((item) => item.id === variantId);
+  const inherited = resolved ? findLayer(resolved.document, layer.id) : undefined;
+  const patch = variant?.layerPatches.find((entry) => entry.layerId === layer.id)?.patch ?? {};
+
+  if (!variant || !inherited) return null;
+
+  const inheritedNumber = (property: 'x' | 'y' | 'width' | 'fontSize'): number | undefined => {
+    if (property === 'x' || property === 'y') return inherited.transform[property];
+    if (property === 'width')
+      return inherited.type === 'device' || inherited.type === 'text'
+        ? inherited.width
+        : 'width' in inherited
+          ? inherited.width
+          : undefined;
+    if (property === 'fontSize' && inherited.type === 'text') return inherited.fontSize;
+    return undefined;
+  };
+
+  const rows: { property: string; label: string; kind: 'number' | 'color' }[] = [
+    { property: 'x', label: 'X', kind: 'number' },
+    { property: 'y', label: 'Y', kind: 'number' },
+    { property: 'width', label: 'Width', kind: 'number' },
+  ];
+  if (layer.type === 'text') {
+    rows.push({ property: 'fontSize', label: 'Font size', kind: 'number' });
+    rows.push({ property: 'color', label: 'Text color', kind: 'color' });
+  }
+
+  return (
+    <div className="border-[var(--accent)]/40 bg-[var(--accent-soft)]/40 space-y-3 rounded-lg border p-3">
+      <SectionLabel>Variant override · {variant.name}</SectionLabel>
+      <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
+        Values are inherited from the master design. Setting one here creates an explicit override
+        that survives master edits; reset restores the inherited value.
+      </p>
+      {rows.map((row) => {
+        const overridden = row.property in patch;
+        const inheritedValue =
+          row.kind === 'number'
+            ? (inheritedNumber(row.property as 'x' | 'y' | 'width' | 'fontSize') ?? 0)
+            : inherited.type === 'text'
+              ? inherited.color
+              : '#FFFFFF';
+        const value = overridden ? patch[row.property] : inheritedValue;
+        return (
+          <div key={row.property} className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] text-[var(--muted-foreground)]">
+              <span>
+                {row.label}
+                {overridden ? ' · overridden' : ' · inherited'}
+              </span>
+              <button
+                type="button"
+                disabled={!overridden}
+                aria-label={`Reset ${row.label} override`}
+                onClick={() => resetVariantOverride(variantId, layer.id, [row.property])}
+                className="rounded px-1 text-[10px] font-medium text-[var(--accent)] outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)] disabled:opacity-40"
+              >
+                Reset
+              </button>
+            </div>
+            {row.kind === 'number' ? (
+              <Input
+                type="number"
+                aria-label={`Variant ${row.label}`}
+                value={Number(value)}
+                onChange={(event) => {
+                  const next = event.target.valueAsNumber;
+                  if (!Number.isFinite(next)) return;
+                  if (row.property === 'x' || row.property === 'y') {
+                    setVariantOverride(variantId, layer.id, {
+                      transform: { [row.property]: next },
+                    });
+                  } else {
+                    setVariantOverride(variantId, layer.id, { [row.property]: next });
+                  }
+                }}
+                className="h-8 font-mono text-[11px] tabular-nums"
+              />
+            ) : (
+              <Input
+                aria-label={`Variant ${row.label}`}
+                value={String(value)}
+                onChange={(event) =>
+                  setVariantOverride(variantId, layer.id, { [row.property]: event.target.value })
+                }
+                className="h-8 font-mono text-[11px]"
+              />
+            )}
+          </div>
+        );
+      })}
+      <Button
+        variant="secondary"
+        size="sm"
+        className="w-full"
+        onClick={() => resetVariantOverride(variantId, layer.id)}
+      >
+        Reset all overrides
+      </Button>
     </div>
   );
 }

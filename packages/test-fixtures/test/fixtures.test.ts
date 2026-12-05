@@ -17,6 +17,7 @@ const expectedDimensions: Record<string, [number, number][]> = {
   ],
   rtl: [[1290, 2796]],
   'feature-matrix': [[1600, 2000]],
+  responsive: [[1290, 2796]],
   benchmark: [[4096, 4096]],
 };
 

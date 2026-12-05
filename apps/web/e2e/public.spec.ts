@@ -6,11 +6,12 @@ test.describe('public shell and design system', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Store screenshots that look as good as your app.',
     );
+    await expect(page.getByText('Sprint 05 · responsive devices and variants')).toBeVisible();
     await expect(
-      page.getByText('Sprint 04 · artboard sets, shared layers and panorama'),
-    ).toBeVisible();
-    await expect(
-      page.getByText('Ordered artboard sets, shared backgrounds and panorama exports are live.'),
+      page.getByText(
+        'Responsive device presets, variant overrides and semantic capture slots are live.',
+        { exact: false },
+      ),
     ).toBeVisible();
     await expect(page.locator('canvas[data-fixture="phone"][data-rendered="true"]')).toBeVisible({
       timeout: 60_000,

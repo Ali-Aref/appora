@@ -2,14 +2,23 @@
 
 import {
   type Artboard,
+  type CaptureSlot,
   type DesignDocument,
   type Layer,
   type Paint,
+  type ResponsiveLayout,
   createArtboard,
   createId,
   parseDesignDocument,
 } from '@appora/design-document';
-import { DocumentHistory, type DesignCommand, type TextStylePatch } from '@appora/editor-core';
+import {
+  type DesignCommand,
+  type TextStylePatch,
+  DocumentHistory,
+  createDeviceVariant,
+  resolveSemanticCapture,
+} from '@appora/editor-core';
+import { getDeviceFrame, getDevicePreset, presetCaptureSize } from '@appora/device-library';
 import { getFixture } from '@appora/test-fixtures';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
@@ -85,6 +94,8 @@ export type StudioState = {
   draftAvailable: boolean;
   draftSavedAt: number | null;
   clipboardCount: number;
+  /** Active device variant used by the preview/override inspector. */
+  activeVariantId: string | null;
   setFixture: (fixtureId: string) => void;
   setAssets: (assets: StudioAsset[]) => void;
   setArtboard: (index: number) => void;
@@ -104,6 +115,46 @@ export type StudioState = {
   moveLayerToArtboard: (layerId: string) => void;
   mapArtboardCapture: (artboardId: string, assetId: string) => void;
   mapAllArtboardCaptures: (assetIds: string[]) => void;
+  mapSemanticCapture: (
+    artboardId: string,
+    requirement: {
+      platform: CaptureSlot['platform'];
+      family?: CaptureSlot['family'];
+      locale?: string;
+      semanticKey?: string;
+      required?: boolean;
+    },
+    assetId: string,
+  ) => void;
+  updateCaptureSlot: (
+    slotId: string,
+    patch: Partial<
+      Pick<
+        CaptureSlot,
+        'name' | 'platform' | 'family' | 'semanticKey' | 'required' | 'locale' | 'deviceId'
+      >
+    >,
+  ) => void;
+  addCaptureSlot: (
+    artboardId: string,
+    requirement: {
+      platform: CaptureSlot['platform'];
+      family?: CaptureSlot['family'];
+      locale?: string;
+      semanticKey?: string;
+      required?: boolean;
+    },
+  ) => string;
+  removeCaptureSlot: (slotId: string) => void;
+  assignCaptureSlot: (slotId: string, assetId: string) => void;
+  applyResponsivePreset: (presetId: string, orientation?: 'portrait' | 'landscape') => void;
+  assignDeviceFrame: (layerId: string, frameId: string, presetId?: string) => void;
+  setLayerLayout: (layerId: string, patch: ResponsiveLayout) => void;
+  addDeviceVariant: (presetId: string, orientation?: 'portrait' | 'landscape') => string | null;
+  removeDeviceVariant: (variantId: string) => void;
+  setActiveVariant: (variantId: string | null) => void;
+  setVariantOverride: (variantId: string, layerId: string, patch: Record<string, unknown>) => void;
+  resetVariantOverride: (variantId: string, layerId: string, properties?: string[]) => void;
   applyBulkOpacity: (opacity: number) => void;
   applyBulkFill: (fill: Paint) => void;
   applyBulkTextColor: (color: string) => void;
@@ -405,6 +456,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
       draftAvailable: false,
       draftSavedAt: null,
       clipboardCount: 0,
+      activeVariantId: null,
 
       setFixture: (fixtureId) => {
         if (get().mode !== 'demo') return;
@@ -426,6 +478,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           draftAvailable: false,
           draftSavedAt: null,
           clipboardCount: 0,
+          activeVariantId: null,
         });
         get().checkDraft();
       },
@@ -643,6 +696,174 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
         );
       },
 
+      mapSemanticCapture: (artboardId, requirement, assetId) => {
+        const state = get();
+        const artboard = state.document.artboards.find((item) => item.id === artboardId);
+        if (!artboard) return;
+        const resolution = resolveSemanticCapture(state.document, artboard, requirement);
+        const commands: DesignCommand[] = [];
+        let slotId = resolution.slot?.id;
+        if (!slotId) {
+          const slot: CaptureSlot = {
+            id: createId('slot'),
+            artboardId,
+            name: `${artboard.name} ${requirement.platform}`.slice(0, 120),
+            assetIds: [],
+            platform: requirement.platform,
+            family: requirement.family ?? 'any',
+            required: requirement.required ?? false,
+          };
+          if (requirement.locale) slot.locale = requirement.locale;
+          if (requirement.semanticKey) slot.semanticKey = requirement.semanticKey;
+          commands.push({ type: 'captureSlot.add', slot });
+          slotId = slot.id;
+        } else {
+          commands.push({
+            type: 'captureSlot.update',
+            slotId,
+            patch: {
+              platform: requirement.platform,
+              ...(requirement.family ? { family: requirement.family } : {}),
+              ...(requirement.locale ? { locale: requirement.locale } : {}),
+              ...(requirement.required !== undefined ? { required: requirement.required } : {}),
+            },
+          });
+        }
+        commands.push({ type: 'captureSlot.asset.set', slotId, assetId });
+        runCommands('Map semantic capture', commands);
+      },
+
+      updateCaptureSlot: (slotId, patch) => {
+        runCommands('Update capture slot', [{ type: 'captureSlot.update', slotId, patch }]);
+      },
+
+      addCaptureSlot: (artboardId, requirement) => {
+        const state = get();
+        const artboard = state.document.artboards.find((item) => item.id === artboardId);
+        const slot: CaptureSlot = {
+          id: createId('slot'),
+          artboardId,
+          name: `${artboard?.name ?? 'Screenshot'} ${requirement.platform}`.slice(0, 120),
+          assetIds: [],
+          platform: requirement.platform,
+          family: requirement.family ?? 'any',
+          required: requirement.required ?? false,
+        };
+        if (requirement.locale) slot.locale = requirement.locale;
+        if (requirement.semanticKey) slot.semanticKey = requirement.semanticKey;
+        runCommands('Add capture slot', [{ type: 'captureSlot.add', slot }]);
+        return slot.id;
+      },
+
+      removeCaptureSlot: (slotId) => {
+        runCommands('Remove capture slot', [{ type: 'captureSlot.remove', slotId }]);
+      },
+
+      assignCaptureSlot: (slotId, assetId) => {
+        runCommands('Assign capture', [{ type: 'captureSlot.asset.set', slotId, assetId }]);
+      },
+
+      applyResponsivePreset: (presetId, orientation) => {
+        const preset = getDevicePreset(presetId);
+        if (!preset) return;
+        const state = get();
+        const artboard = state.document.artboards[state.artboardIndex];
+        if (!artboard) return;
+        const targetOrientation = orientation ?? preset.defaultOrientation;
+        const size = presetCaptureSize(preset, targetOrientation);
+        const commands: DesignCommand[] = [
+          {
+            type: 'artboard.responsive.apply',
+            artboardId: artboard.id,
+            targetWidth: size.width,
+            targetHeight: size.height,
+          },
+          { type: 'artboard.devicePreset.set', artboardId: artboard.id, presetId },
+        ];
+        const walk = (layers: readonly Layer[]) => {
+          for (const layer of layers) {
+            if (layer.type === 'device') {
+              commands.push({
+                type: 'device.frame.set',
+                layerId: layer.id,
+                deviceId: preset.frameId,
+                deviceVersion: 1,
+                presetId,
+              });
+              commands.push({
+                type: 'device.style.set',
+                layerId: layer.id,
+                patch: { orientation: targetOrientation },
+              });
+            }
+            if (layer.type === 'group') walk(layer.children);
+          }
+        };
+        walk(artboard.layers);
+        runCommands('Adapt to device preset', commands);
+      },
+
+      assignDeviceFrame: (layerId, frameId, presetId) => {
+        const frame = getDeviceFrame(frameId);
+        if (!frame) return;
+        runCommands('Change device frame', [
+          {
+            type: 'device.frame.set',
+            layerId,
+            deviceId: frame.id,
+            deviceVersion: frame.version,
+            presetId,
+          },
+        ]);
+      },
+
+      setLayerLayout: (layerId, patch) => {
+        runCommands('Change layout constraints', [{ type: 'layer.layout.set', layerId, patch }]);
+      },
+
+      addDeviceVariant: (presetId, orientation = 'portrait') => {
+        const preset = getDevicePreset(presetId);
+        if (!preset) return null;
+        const existing = get().document.variants.find(
+          (variant) =>
+            variant.presetId === presetId && (variant.orientation ?? 'portrait') === orientation,
+        );
+        if (existing) {
+          set({ activeVariantId: existing.id });
+          return existing.id;
+        }
+        const size = presetCaptureSize(preset, orientation);
+        const variant = createDeviceVariant({
+          name: `${preset.name}${orientation === 'landscape' ? ' · landscape' : ''}`,
+          presetId,
+          orientation,
+          targetWidth: size.width,
+          targetHeight: size.height,
+        });
+        runCommands('Add device variant', [{ type: 'variant.add', variant }]);
+        set({ activeVariantId: variant.id });
+        return variant.id;
+      },
+
+      removeDeviceVariant: (variantId) => {
+        runCommands('Remove device variant', [{ type: 'variant.remove', variantId }]);
+        if (get().activeVariantId === variantId) set({ activeVariantId: null });
+      },
+
+      setActiveVariant: (activeVariantId) => set({ activeVariantId }),
+
+      setVariantOverride: (variantId, layerId, patch) => {
+        runCommands('Override variant property', [
+          { type: 'variant.patch.set', variantId, layerId, patch },
+        ]);
+      },
+
+      resetVariantOverride: (variantId, layerId, properties) => {
+        runCommands('Reset variant override', [
+          { type: 'variant.patch.reset', variantId, layerId, properties },
+        ]);
+      },
+
       applyBulkOpacity: (opacity) => {
         const state = get();
         runCommands(
@@ -769,6 +990,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           selectedLayerIds: [],
           lastSavedAt: Date.now(),
           draftAvailable: false,
+          activeVariantId: null,
         });
       },
 
@@ -782,6 +1004,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           selectedLayerId: null,
           selectedLayerIds: [],
           saveState: 'unsaved',
+          activeVariantId: null,
         });
         writeDraft();
       },
@@ -1012,6 +1235,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           saveError: null,
           conflictRevision: null,
           draftAvailable: false,
+          activeVariantId: null,
         });
         scheduleSave(200);
       },

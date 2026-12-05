@@ -72,7 +72,7 @@ export default function HomePage() {
           <div className="animate-in-up">
             <Badge variant="accent" className="mb-6 gap-1.5 px-3 py-1">
               <Sparkles aria-hidden className="size-3" />
-              Sprint 04 · artboard sets, shared layers and panorama
+              Sprint 05 · responsive devices and variants
             </Badge>
             <h1 className="max-w-2xl text-balance text-[44px] font-semibold leading-[1.04] tracking-[-0.045em] text-[var(--foreground)] sm:text-[58px]">
               Store screenshots that look as good as your app.
@@ -93,8 +93,8 @@ export default function HomePage() {
               </Button>
             </div>
             <p className="mt-4 text-xs text-[var(--muted-foreground)]">
-              Ordered artboard sets, shared backgrounds and panorama exports are live. The fixture
-              studio stays available without an account.
+              Responsive device presets, variant overrides and semantic capture slots are live. The
+              fixture studio stays available without an account.
             </p>
 
             <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-[var(--border)] pt-6">

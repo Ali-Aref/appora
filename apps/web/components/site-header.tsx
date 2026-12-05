@@ -59,7 +59,7 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1.5">
           <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
             <Sparkles aria-hidden className="size-3 text-[var(--accent)]" />
-            Sprint 04 artboard sets
+            Sprint 05 responsive devices
           </span>
           <ThemeToggle />
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

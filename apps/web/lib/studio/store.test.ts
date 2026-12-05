@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { makeShape, makeText } from '@appora/design-document';
+import { makeShape, makeText, type DeviceLayer, type Layer } from '@appora/design-document';
 import { createStudioStore } from './store';
 
 function demoStore() {
@@ -171,5 +171,114 @@ describe('multi-artboard store', () => {
     expect(store.getState().viewMode).toBe('presentation');
     store.getState().setViewMode('editor');
     expect(store.getState().viewMode).toBe('editor');
+  });
+});
+
+describe('device presets, variants and semantic captures', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  function firstDevice(store: ReturnType<typeof demoStore>) {
+    const walk = (layers: readonly Layer[]): DeviceLayer | undefined => {
+      for (const layer of layers) {
+        if (layer.type === 'device') return layer;
+        if (layer.type === 'group') {
+          const found = walk(layer.children);
+          if (found) return found;
+        }
+      }
+      return undefined;
+    };
+    return walk(store.getState().document.artboards[0]!.layers);
+  }
+
+  it('adapts the artboard to a preset, reflows constrained layers and keeps captures', () => {
+    const store = demoStore();
+    const device = firstDevice(store)!;
+    const capture = device.captureAssetId;
+    store.getState().addLayer(
+      makeShape('layout_band', 'Responsive band', {
+        width: 600,
+        height: 100,
+        layout: { horizontal: 'stretch', width: 'fixed' },
+      }),
+    );
+    const bandId = store.getState().selectedLayerIds[0]!;
+
+    store.getState().applyResponsivePreset('android-phone', 'portrait');
+    const artboard = store.getState().document.artboards[0]!;
+    expect(artboard.width).toBe(1080);
+    expect(artboard.height).toBe(2400);
+    expect(artboard.devicePresetId).toBe('android-phone');
+
+    const updatedDevice = firstDevice(store)!;
+    expect(updatedDevice.deviceId).toBe('android-phone-68');
+    expect(updatedDevice.captureAssetId).toBe(capture);
+
+    const band = artboard.layers.find((layer) => layer.id === bandId);
+    expect(band?.type).toBe('shape');
+    if (band?.type === 'shape') expect(band.width).toBe(600 - (1290 - 1080));
+  });
+
+  it('assigns a visual frame without touching the capture binding', () => {
+    const store = demoStore();
+    const device = firstDevice(store)!;
+    const capture = device.captureAssetId;
+    store.getState().assignDeviceFrame(device.id, 'phone-pro-67-clay', 'iphone-67');
+    const updated = firstDevice(store)!;
+    expect(updated.deviceId).toBe('phone-pro-67-clay');
+    expect(updated.captureAssetId).toBe(capture);
+    expect(updated.presetId).toBe('iphone-67');
+  });
+
+  it('adds variants, keeps overrides across master edits and resets to inherited', () => {
+    const store = demoStore();
+    const variantId = store.getState().addDeviceVariant('ipad-129');
+    expect(variantId).toBeTruthy();
+    expect(store.getState().activeVariantId).toBe(variantId);
+
+    const layerId = 'text_headline';
+    store.getState().setVariantOverride(variantId!, layerId, { fontSize: 72 });
+    let variant = store.getState().document.variants[0]!;
+    expect(variant.layerPatches[0]?.patch).toMatchObject({ fontSize: 72 });
+
+    store.getState().execute({ type: 'text.style.set', layerId, patch: { fontSize: 60 } });
+    variant = store.getState().document.variants[0]!;
+    expect(variant.layerPatches[0]?.patch).toMatchObject({ fontSize: 72 });
+
+    store.getState().resetVariantOverride(variantId!, layerId, ['fontSize']);
+    expect(store.getState().document.variants[0]?.layerPatches).toHaveLength(0);
+
+    store.getState().removeDeviceVariant(variantId!);
+    expect(store.getState().document.variants).toHaveLength(0);
+    expect(store.getState().activeVariantId).toBeNull();
+  });
+
+  it('maps semantic captures by platform and family and flags required slots', () => {
+    const store = demoStore();
+    const artboard = store.getState().document.artboards[0]!;
+    store
+      .getState()
+      .mapSemanticCapture(
+        artboard.id,
+        { platform: 'android', family: 'tablet', required: true },
+        'capture-tablet-dashboard',
+      );
+    const slot = store
+      .getState()
+      .document.captureSlots.find(
+        (item) => item.platform === 'android' && item.family === 'tablet',
+      );
+    expect(slot?.assetIds).toEqual(['capture-tablet-dashboard']);
+    expect(slot?.required).toBe(true);
+
+    store.getState().assignCaptureSlot(slot!.id, 'capture-phone-activity');
+    expect(
+      store.getState().document.captureSlots.find((item) => item.id === slot!.id)?.assetIds,
+    ).toEqual(['capture-phone-activity']);
+
+    store.getState().removeCaptureSlot(slot!.id);
+    expect(store.getState().document.captureSlots.some((item) => item.id === slot!.id)).toBe(false);
   });
 });

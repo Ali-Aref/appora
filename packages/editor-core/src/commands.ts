@@ -8,10 +8,14 @@ import {
   type IconName,
   type ImageLayer,
   type Layer,
+  type ResponsiveLayout,
   type ShapeLayer,
   type TextLayer,
   type Transform,
+  type VariantOverride,
 } from '@appora/design-document';
+import { resolveArtboardLayout } from './layout';
+import { withVariantPatch, withoutVariantPatch } from './variants';
 
 export type TextStylePatch = Partial<
   Pick<
@@ -28,6 +32,8 @@ export type TextStylePatch = Partial<
     | 'height'
     | 'maxLines'
     | 'overflow'
+    | 'autoFit'
+    | 'minFontSize'
     | 'padding'
     | 'backgroundColor'
   >
@@ -74,8 +80,40 @@ export type DesignCommand =
     }
   | { type: 'artboard.capture.set'; artboardId: string; assetId: string }
   | { type: 'artboard.background.set'; artboardId: string; color: string }
+  | {
+      type: 'artboard.responsive.apply';
+      artboardId: string;
+      targetWidth: number;
+      targetHeight: number;
+    }
+  | { type: 'artboard.devicePreset.set'; artboardId: string; presetId?: string }
   | { type: 'captureSlot.add'; slot: CaptureSlot }
   | { type: 'captureSlot.remove'; slotId: string }
+  | {
+      type: 'captureSlot.update';
+      slotId: string;
+      patch: Partial<
+        Pick<
+          CaptureSlot,
+          'name' | 'platform' | 'family' | 'semanticKey' | 'required' | 'locale' | 'deviceId'
+        >
+      >;
+    }
+  | { type: 'variant.add'; variant: VariantOverride }
+  | { type: 'variant.remove'; variantId: string }
+  | { type: 'variant.rename'; variantId: string; name: string }
+  | {
+      type: 'variant.patch.set';
+      variantId: string;
+      layerId: string;
+      patch: Record<string, unknown>;
+    }
+  | {
+      type: 'variant.patch.reset';
+      variantId: string;
+      layerId: string;
+      properties?: string[];
+    }
   | {
       type: 'layer.shared.set';
       layerId: string;
@@ -112,7 +150,15 @@ export type DesignCommand =
   | { type: 'guide.remove'; artboardId: string; guideId: string }
   | { type: 'device.capture.set'; layerId: string; assetId: string }
   | { type: 'device.width.set'; layerId: string; width: number }
+  | {
+      type: 'device.frame.set';
+      layerId: string;
+      deviceId: string;
+      deviceVersion: number;
+      presetId?: string;
+    }
   | { type: 'device.style.set'; layerId: string; patch: DeviceStylePatch }
+  | { type: 'layer.layout.set'; layerId: string; patch: ResponsiveLayout }
   | { type: 'image.asset.set'; layerId: string; assetId: string }
   | { type: 'image.style.set'; layerId: string; patch: ImageStylePatch }
   | { type: 'shape.fill.set'; layerId: string; fill: ShapeLayer['fill'] }
@@ -243,6 +289,17 @@ function requirePositive(value: number, label: string): number {
     throw new EditorCommandError('INVALID_VALUE', `${label} must be a positive number.`);
   }
   return value;
+}
+
+function requireVariant(
+  variants: Draft<DesignDocument>['variants'],
+  variantId: string,
+): Draft<VariantOverride> {
+  const variant = variants.find((candidate) => candidate.id === variantId);
+  if (!variant) {
+    throw new EditorCommandError('INVALID_VALUE', `Variant "${variantId}" does not exist.`);
+  }
+  return variant;
 }
 
 function cloneLayerWithFreshIds(layer: MutableLayer, rootId?: string): Layer {
@@ -442,6 +499,26 @@ export function applyDesignCommand(
         artboard.background = { type: 'solid', color: command.color };
         return;
       }
+      case 'artboard.responsive.apply': {
+        const artboard = requireArtboard(draft.artboards, command.artboardId);
+        const width = Math.round(requirePositive(command.targetWidth, 'Target width'));
+        const height = Math.round(requirePositive(command.targetHeight, 'Target height'));
+        if (width > 16384 || height > 16384) {
+          throw new EditorCommandError('INVALID_VALUE', 'Target size must be at most 16384px.');
+        }
+        const snapshot = JSON.parse(JSON.stringify(artboard)) as Artboard;
+        const resolution = resolveArtboardLayout(snapshot, { width, height });
+        artboard.width = resolution.artboard.width;
+        artboard.height = resolution.artboard.height;
+        artboard.layers = resolution.artboard.layers as Draft<Layer>[];
+        return;
+      }
+      case 'artboard.devicePreset.set': {
+        const artboard = requireArtboard(draft.artboards, command.artboardId);
+        if (command.presetId) artboard.devicePresetId = command.presetId;
+        else delete artboard.devicePresetId;
+        return;
+      }
       case 'captureSlot.add': {
         if (draft.captureSlots.some((slot) => slot.id === command.slot.id)) {
           throw new EditorCommandError(
@@ -455,6 +532,20 @@ export function applyDesignCommand(
       case 'captureSlot.remove': {
         const index = draft.captureSlots.findIndex((slot) => slot.id === command.slotId);
         if (index !== -1) draft.captureSlots.splice(index, 1);
+        return;
+      }
+      case 'captureSlot.update': {
+        const slot = draft.captureSlots.find((candidate) => candidate.id === command.slotId);
+        if (!slot) {
+          throw new EditorCommandError(
+            'LAYER_NOT_FOUND',
+            `Capture slot "${command.slotId}" does not exist.`,
+          );
+        }
+        for (const [key, value] of Object.entries(command.patch)) {
+          if (value === undefined) delete (slot as Record<string, unknown>)[key];
+          else (slot as Record<string, unknown>)[key] = value;
+        }
         return;
       }
       case 'layer.shared.set': {
@@ -761,6 +852,35 @@ export function applyDesignCommand(
         layer.width = requirePositive(command.width, 'Device width');
         return;
       }
+      case 'device.frame.set': {
+        const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
+        if (layer.type !== 'device') {
+          throw new EditorCommandError(
+            'WRONG_LAYER_TYPE',
+            `Layer "${command.layerId}" is not a device layer.`,
+          );
+        }
+        if (!command.deviceId) {
+          throw new EditorCommandError('INVALID_VALUE', 'Device frame id cannot be empty.');
+        }
+        // Only the visual frame changes: the capture binding, width and fit
+        // stay exactly as they were.
+        layer.deviceId = command.deviceId;
+        layer.deviceVersion = command.deviceVersion;
+        if (command.presetId) layer.presetId = command.presetId;
+        else delete layer.presetId;
+        return;
+      }
+      case 'layer.layout.set': {
+        const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
+        const layout: Record<string, unknown> = { ...(layer.layout ?? {}) };
+        for (const [key, value] of Object.entries(command.patch)) {
+          if (value === undefined) delete layout[key];
+          else layout[key] = value;
+        }
+        layer.layout = layout as NonNullable<typeof layer.layout>;
+        return;
+      }
       case 'device.style.set': {
         const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
         if (layer.type !== 'device') {
@@ -825,6 +945,42 @@ export function applyDesignCommand(
         }
         return;
       }
+      case 'variant.add': {
+        if (draft.variants.some((variant) => variant.id === command.variant.id)) {
+          throw new EditorCommandError(
+            'INVALID_VALUE',
+            `Variant "${command.variant.id}" already exists.`,
+          );
+        }
+        draft.variants.push(JSON.parse(JSON.stringify(command.variant)) as VariantOverride);
+        return;
+      }
+      case 'variant.remove': {
+        const index = draft.variants.findIndex((variant) => variant.id === command.variantId);
+        if (index !== -1) draft.variants.splice(index, 1);
+        return;
+      }
+      case 'variant.rename': {
+        const name = command.name.trim();
+        if (!name) throw new EditorCommandError('INVALID_VALUE', 'Variant name cannot be empty.');
+        requireVariant(draft.variants, command.variantId).name = name.slice(0, 120);
+        return;
+      }
+      case 'variant.patch.set': {
+        const variant = requireVariant(draft.variants, command.variantId);
+        if (Object.keys(command.patch).length === 0) return;
+        const snapshot = JSON.parse(JSON.stringify(variant)) as VariantOverride;
+        const next = withVariantPatch(snapshot, command.layerId, command.patch);
+        variant.layerPatches = next.layerPatches as Draft<VariantOverride>['layerPatches'];
+        return;
+      }
+      case 'variant.patch.reset': {
+        const variant = requireVariant(draft.variants, command.variantId);
+        const snapshot = JSON.parse(JSON.stringify(variant)) as VariantOverride;
+        const next = withoutVariantPatch(snapshot, command.layerId, command.properties);
+        variant.layerPatches = next.layerPatches as Draft<VariantOverride>['layerPatches'];
+        return;
+      }
     }
   });
 }
@@ -851,10 +1007,26 @@ export function commandLabel(command: DesignCommand): string {
       return 'Replace capture';
     case 'artboard.background.set':
       return 'Change background';
+    case 'artboard.responsive.apply':
+      return 'Adapt layout';
+    case 'artboard.devicePreset.set':
+      return 'Change device preset';
     case 'captureSlot.add':
       return 'Add capture slot';
     case 'captureSlot.remove':
       return 'Remove capture slot';
+    case 'captureSlot.update':
+      return 'Update capture slot';
+    case 'variant.add':
+      return 'Add device variant';
+    case 'variant.remove':
+      return 'Remove device variant';
+    case 'variant.rename':
+      return 'Rename device variant';
+    case 'variant.patch.set':
+      return 'Override variant property';
+    case 'variant.patch.reset':
+      return 'Reset variant override';
     case 'layer.shared.set':
       return 'Change layer scope';
     case 'layer.panorama.set':
@@ -903,6 +1075,10 @@ export function commandLabel(command: DesignCommand): string {
     case 'device.width.set':
     case 'device.style.set':
       return 'Resize device';
+    case 'device.frame.set':
+      return 'Change device frame';
+    case 'layer.layout.set':
+      return 'Change layout constraints';
     case 'image.style.set':
       return 'Change image';
     case 'shape.fill.set':
@@ -917,6 +1093,10 @@ export function commandMergeKey(command: DesignCommand): string | undefined {
   if (command.type === 'layer.transform.set') return `transform:${command.layerId}`;
   if (command.type === 'text.style.set') return `text-style:${command.layerId}`;
   if (command.type === 'layer.opacity.set') return `opacity:${command.layerId}`;
+  if (command.type === 'layer.layout.set') return `layout:${command.layerId}`;
+  if (command.type === 'variant.patch.set') {
+    return `variant-patch:${command.variantId}:${command.layerId}`;
+  }
   return undefined;
 }
 

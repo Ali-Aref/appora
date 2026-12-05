@@ -79,7 +79,10 @@ function layerSize(layer: Layer): { width: number; height: number } {
     case 'device': {
       const frame = getDeviceFrame(layer.deviceId, layer.deviceVersion);
       if (!frame) return { width: layer.width, height: layer.width * 2 };
-      return { width: layer.width, height: deviceBodyHeight(frame, layer.width) };
+      return {
+        width: layer.width,
+        height: deviceBodyHeight(frame, layer.width, layer.orientation),
+      };
     }
     case 'group':
       return { width: layer.width, height: layer.height };
@@ -394,15 +397,32 @@ function drawText(
 
   ctx.save();
   ctx.direction = direction;
-  ctx.font = `normal ${layer.fontWeight} ${layer.fontSize}px "${layer.fontFamily}"`;
   ctx.textBaseline = 'top';
   mutable.letterSpacing = `${layer.letterSpacing}px`;
   mutable.fontKerning = 'normal';
 
+  let fontSize = layer.fontSize;
+  if (layer.autoFit === 'shrink' && layer.height !== undefined) {
+    const minFontSize = layer.minFontSize ?? Math.max(8, layer.fontSize * 0.4);
+    while (fontSize > minFontSize) {
+      ctx.font = `normal ${layer.fontWeight} ${fontSize}px "${layer.fontFamily}"`;
+      const wrapped = wrapText(
+        layer.text,
+        innerWidth,
+        (value) => ctx.measureText(value).width,
+        layer.maxLines,
+      );
+      const block = textBlockHeight(wrapped.lines.length, fontSize, layer.lineHeight);
+      if (block <= (innerHeight ?? layer.height)) break;
+      fontSize = Math.max(minFontSize, fontSize - 1);
+    }
+  }
+
+  ctx.font = `normal ${layer.fontWeight} ${fontSize}px "${layer.fontFamily}"`;
   const measure = (value: string) => ctx.measureText(value).width;
   const wrapped = wrapText(layer.text, innerWidth, measure, layer.maxLines);
-  const lineHeightPx = layer.fontSize * layer.lineHeight;
-  const blockHeight = textBlockHeight(wrapped.lines.length, layer.fontSize, layer.lineHeight);
+  const lineHeightPx = fontSize * layer.lineHeight;
+  const blockHeight = textBlockHeight(wrapped.lines.length, fontSize, layer.lineHeight);
   const alignment = resolveAlign(layer.align, direction);
   const alignX =
     alignment.canvasAlign === 'center'
@@ -510,28 +530,61 @@ function drawDevice(ctx: CanvasRenderingContext2D, layer: DeviceLayer, assets: R
     ctx.shadowOffsetY = 34 * scale;
   }
 
-  // Side buttons sit just outside the frame body.
-  ctx.fillStyle = layer.frameColor ?? frame.colors.frameEdge;
-  for (const button of geometry.buttons) {
-    const x = button.side === 'left' ? -5 * scale : bodyWidth - 3 * scale;
-    roundedRectPath(ctx, x, button.y * scale, 8 * scale, button.height * scale, 4 * scale);
+  if (geometry.style === 'minimal') {
+    // Flat, quiet frame: a single body color with a thin edge and simple keys.
+    ctx.fillStyle = layer.frameColor ?? frame.colors.frame;
+    for (const button of geometry.buttons) {
+      const x = button.side === 'left' ? -4 * scale : bodyWidth - 2 * scale;
+      roundedRectPath(ctx, x, button.y * scale, 6 * scale, button.height * scale, 3 * scale);
+      ctx.fill();
+    }
+    roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
     ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.strokeStyle = frame.colors.frameEdge;
+    roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
+    ctx.stroke();
+  } else if (geometry.style === 'clay') {
+    // Matte, soft frame without hardware buttons.
+    const clayGradient = ctx.createLinearGradient(0, 0, 0, bodyHeight);
+    clayGradient.addColorStop(0, frame.colors.frameHighlight);
+    clayGradient.addColorStop(0.4, layer.frameColor ?? frame.colors.frame);
+    clayGradient.addColorStop(1, frame.colors.frameEdge);
+    roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
+    ctx.fillStyle = clayGradient;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+  } else if (geometry.style === 'frameless') {
+    // No body at all: the screen is the layer, with a barely-there edge.
+    roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
+    ctx.fillStyle = frame.colors.screen;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+  } else {
+    // Side buttons sit just outside the frame body.
+    ctx.fillStyle = layer.frameColor ?? frame.colors.frameEdge;
+    for (const button of geometry.buttons) {
+      const x = button.side === 'left' ? -5 * scale : bodyWidth - 3 * scale;
+      roundedRectPath(ctx, x, button.y * scale, 8 * scale, button.height * scale, 4 * scale);
+      ctx.fill();
+    }
+
+    const bodyGradient = ctx.createLinearGradient(0, 0, bodyWidth, bodyHeight);
+    bodyGradient.addColorStop(0, frame.colors.frameHighlight);
+    bodyGradient.addColorStop(0.18, layer.frameColor ?? frame.colors.frame);
+    bodyGradient.addColorStop(0.82, layer.frameColor ?? frame.colors.frame);
+    bodyGradient.addColorStop(1, frame.colors.frameEdge);
+    roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
+    ctx.fillStyle = bodyGradient;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.strokeStyle = frame.colors.frameEdge;
+    roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
+    ctx.stroke();
   }
-
-  const bodyGradient = ctx.createLinearGradient(0, 0, bodyWidth, bodyHeight);
-  bodyGradient.addColorStop(0, frame.colors.frameHighlight);
-  bodyGradient.addColorStop(0.18, layer.frameColor ?? frame.colors.frame);
-  bodyGradient.addColorStop(0.82, layer.frameColor ?? frame.colors.frame);
-  bodyGradient.addColorStop(1, frame.colors.frameEdge);
-  roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
-  ctx.fillStyle = bodyGradient;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-
-  ctx.lineWidth = Math.max(1, 2 * scale);
-  ctx.strokeStyle = frame.colors.frameEdge;
-  roundedRectPath(ctx, 0, 0, bodyWidth, bodyHeight, geometry.body.cornerRadius * scale);
-  ctx.stroke();
 
   const screenX = geometry.screen.x * scale;
   const screenY = geometry.screen.y * scale;

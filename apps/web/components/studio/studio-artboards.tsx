@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge, Button, Input, Tooltip, TooltipContent, TooltipTrigger, cn } from '@appora/ui';
-import { ArrowLeft, ArrowRight, Copy, Grid2X2, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, Frame, Grid2X2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isPanorama } from '@/lib/studio/artboards';
 import { ArtboardThumbnail } from './artboard-thumbnail';
@@ -74,6 +74,14 @@ export function StudioArtboards() {
                   aria-label="Panorama slice"
                   className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
                 />
+              ) : null}
+              {item.devicePresetId ? (
+                <span
+                  aria-label="Device preset"
+                  className="shrink-0 text-[var(--muted-foreground)]"
+                >
+                  <Frame aria-hidden className="size-2" />
+                </span>
               ) : null}
             </span>
           </button>

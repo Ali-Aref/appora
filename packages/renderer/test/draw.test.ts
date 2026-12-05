@@ -25,7 +25,15 @@ class RecordingContext {
   shadowOffsetX = 0;
   shadowOffsetY = 0;
   globalAlpha = 1;
-  font = '10px sans-serif';
+  private currentFont = '10px sans-serif';
+  readonly fonts: string[] = [];
+  get font() {
+    return this.currentFont;
+  }
+  set font(value: string) {
+    this.currentFont = value;
+    this.fonts.push(value);
+  }
   textBaseline: CanvasTextBaseline = 'alphabetic';
   textAlign: CanvasTextAlign = 'start';
   direction: CanvasDirection = 'ltr';
@@ -364,6 +372,55 @@ describe('drawArtboard', () => {
       'MISSING_ASSET',
       'MISSING_ASSET',
     ]);
+  });
+});
+
+describe('sprint 05 device styles and text fitting', () => {
+  it('draws every frame presentation without throwing', () => {
+    for (const suffix of ['', '-minimal', '-clay', '-frameless']) {
+      const doc = document();
+      const device = doc.artboards[0]!.layers.find((layer) => layer.type === 'device');
+      expect(device?.type).toBe('device');
+      if (device?.type !== 'device') return;
+      device.deviceId = `phone-pro-67${suffix}`;
+      const ctx = new RecordingContext();
+      expect(() =>
+        drawArtboard(ctx as unknown as CanvasRenderingContext2D, doc, doc.artboards[0]!, {
+          assets,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it('shrinks auto-fit text until the block fits its box', () => {
+    const doc = document();
+    doc.artboards[0]!.layers = [
+      makeText('text_auto_fit', 'Auto fit', {
+        text: 'This headline is deliberately long enough to need more than one line inside the box',
+        width: 500,
+        height: 80,
+        fontSize: 100,
+        lineHeight: 1.2,
+        autoFit: 'shrink',
+        minFontSize: 12,
+        overflow: 'clip',
+      }),
+    ];
+    const ctx = new RecordingContext();
+    const result = drawArtboard(
+      ctx as unknown as CanvasRenderingContext2D,
+      doc,
+      doc.artboards[0]!,
+      {
+        assets,
+      },
+    );
+    const sizes = ctx.fonts
+      .map((font) => / (\d+(?:\.\d+)?)px/.exec(font)?.[1])
+      .map((value) => (value ? Number(value) : Number.NaN))
+      .filter((value) => Number.isFinite(value));
+    expect(Math.min(...sizes)).toBeLessThan(100);
+    expect(result.warnings).toEqual([]);
   });
 });
 

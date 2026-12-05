@@ -68,6 +68,24 @@ export const transformSchema = z.object({
 
 export type Transform = z.infer<typeof transformSchema>;
 
+/**
+ * Responsive constraints are stored per layer and resolved by the editor's
+ * layout engine when a design is adapted to another device size. They are
+ * optional so every existing v1 document keeps parsing unchanged.
+ */
+export const responsiveLayoutSchema = z.object({
+  horizontal: z.enum(['left', 'right', 'center', 'stretch']).optional(),
+  vertical: z.enum(['top', 'bottom', 'center', 'stretch']).optional(),
+  width: z.enum(['fixed', 'relative']).optional(),
+  height: z.enum(['fixed', 'relative']).optional(),
+  minWidth: z.number().positive().optional(),
+  maxWidth: z.number().positive().optional(),
+  minHeight: z.number().positive().optional(),
+  maxHeight: z.number().positive().optional(),
+});
+
+export type ResponsiveLayout = z.infer<typeof responsiveLayoutSchema>;
+
 const layerBaseSchema = z.object({
   id: idSchema,
   name: z.string().min(1).max(200),
@@ -78,6 +96,8 @@ const layerBaseSchema = z.object({
   /** When true, this layer is expressed in panorama coordinates and is drawn
    * once per artboard with a slice offset. Only valid on shared layers. */
   panorama: z.boolean().default(false),
+  /** Optional responsive constraints used when adapting to another device. */
+  layout: responsiveLayoutSchema.optional(),
 });
 
 export const iconNameSchema = z.enum([
@@ -139,6 +159,10 @@ export const textLayerSchema = layerBaseSchema.extend({
   height: z.number().positive().optional(),
   maxLines: z.number().int().positive().optional(),
   overflow: z.enum(['clip', 'visible']).default('visible'),
+  /** Text-fitting rule used by the responsive layout engine and renderer. */
+  autoFit: z.enum(['none', 'shrink']).optional(),
+  /** Lower bound for shrink-to-fit; text never becomes illegible silently. */
+  minFontSize: z.number().positive().optional(),
   backgroundColor: colorSchema.optional(),
   padding: z.number().min(0).default(0),
 });
@@ -168,6 +192,8 @@ export const deviceLayerSchema = layerBaseSchema.extend({
   type: z.literal('device'),
   deviceId: idSchema,
   deviceVersion: z.number().int().positive(),
+  /** Store preset this frame represents; keeps the frame visual independent. */
+  presetId: idSchema.optional(),
   captureAssetId: idSchema,
   /** Rendered frame width in artboard pixels. */
   width: z.number().positive(),
@@ -237,6 +263,8 @@ export const artboardSchema = z.object({
       offset: z.number().min(0).optional(),
     })
     .optional(),
+  /** Store preset this artboard is designed for (master or variant). */
+  devicePresetId: idSchema.optional(),
 });
 
 export type Artboard = z.infer<typeof artboardSchema>;
@@ -270,6 +298,12 @@ export const captureSlotSchema = z.object({
    * authorised bytes for this asset ID. */
   assetIds: z.array(idSchema).default([]),
   platform: z.enum(['ios', 'android', 'universal']).default('universal'),
+  /** Device class this slot is intended for. "any" keeps legacy behaviour. */
+  family: z.enum(['phone', 'tablet', 'any']).optional(),
+  /** Stable semantic key, e.g. "dashboard" or "onboarding-welcome". */
+  semanticKey: z.string().min(1).max(120).optional(),
+  /** A required slot with no capture must warn instead of silently falling back. */
+  required: z.boolean().optional(),
   deviceId: idSchema.optional(),
   locale: z.string().min(2).max(35).optional(),
 });
@@ -287,7 +321,14 @@ export type LocalizedString = z.infer<typeof localizedStringSchema>;
 
 export const variantOverrideSchema = z.object({
   id: idSchema,
+  name: z.string().min(1).max(120).optional(),
   deviceId: idSchema.optional(),
+  /** Store preset that drives target dimensions and capture requirements. */
+  presetId: idSchema.optional(),
+  orientation: z.enum(['portrait', 'landscape']).optional(),
+  /** Explicit target size for custom variants that are not tied to a preset. */
+  targetWidth: z.number().int().positive().max(16384).optional(),
+  targetHeight: z.number().int().positive().max(16384).optional(),
   locale: z.string().min(2).max(35).optional(),
   artboardId: idSchema.optional(),
   /** Explicit layer patches, documented and resolved in a fixed order. */

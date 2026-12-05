@@ -34,7 +34,7 @@ import { BrandMark } from '@/components/brand';
 import { createZip, dataUrlToBytes } from '@/lib/studio/zip';
 import { useStudio } from './studio-provider';
 
-const fixtureOptions = ['phone', 'tablet', 'panorama', 'rtl', 'feature-matrix'];
+const fixtureOptions = ['phone', 'tablet', 'panorama', 'rtl', 'feature-matrix', 'responsive'];
 
 function saveLabel(state: string): string {
   switch (state) {

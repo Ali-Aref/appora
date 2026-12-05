@@ -185,6 +185,59 @@ test.describe('sprint 03 editor', () => {
   });
 });
 
+test.describe('sprint 05 responsive devices', () => {
+  test('changes frame and preset without losing the capture and manages variant overrides', async ({
+    page,
+  }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+
+    await page.getByRole('button', { name: 'Phone frame', exact: true }).click();
+    const capture = page.locator('#inspector-capture');
+    const captureBefore = await capture.inputValue();
+
+    await page.locator('#inspector-device').selectOption('phone-pro-67-frameless');
+    await expect(capture).toHaveValue(captureBefore);
+
+    await page.getByRole('button', { name: 'Devices', exact: true }).click();
+    await page.getByLabel('Artboard device preset').selectOption('android-phone');
+    await page.getByRole('button', { name: 'Layers', exact: true }).click();
+    await page.getByRole('button', { name: 'Phone frame', exact: true }).click();
+    await expect(page.locator('#inspector-capture')).toHaveValue(captureBefore);
+    await expect(page.locator('#inspector-device')).toHaveValue('android-phone-68');
+
+    await page.getByRole('button', { name: 'Devices', exact: true }).click();
+    await page.getByRole('button', { name: 'iPad Pro 12.9"', exact: true }).click();
+    await expect(page.getByRole('img', { name: 'iPad Pro 12.9" preview' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Layers', exact: true }).click();
+    await page.getByRole('button', { name: 'Headline', exact: true }).click();
+    await page.getByLabel('Variant Font size').fill('72');
+    await expect(page.getByText('Font size · overridden')).toBeVisible();
+    await page.getByRole('button', { name: 'Reset Font size override' }).click();
+    await expect(page.getByText('Font size · inherited')).toBeVisible();
+  });
+
+  test('flags a required capture slot that has no asset', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.locator('canvas[data-studio-canvas="true"]')).toHaveAttribute(
+      'data-rendered',
+      'true',
+      { timeout: 60_000 },
+    );
+    await page.getByLabel('Fixture').selectOption('responsive');
+    await page.getByRole('button', { name: 'Devices', exact: true }).click();
+    await expect(
+      page.getByText('Android tablet capture (missing on purpose)', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(/has no capture assigned/)).toBeVisible();
+  });
+});
+
 test.describe('sprint 04 artboard sets', () => {
   test('builds a six-screen set, maps one capture and duplicates a screen', async ({ page }) => {
     await page.goto('/studio');

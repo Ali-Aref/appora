@@ -453,22 +453,22 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S05-01 — Define versioned device frame geometry, clipping masks, cutouts, screen dimensions, asset licensing metadata and supported orientations.
-- [ ] S05-02 — Build a curated initial iPhone, Android phone, iPad and Android tablet frame library with realistic, minimal, clay and frameless options where available.
-- [ ] S05-03 — Implement device replacement, frame colors, orientation, capture fit and validated capture aspect ratio; support multiple device layers per artboard.
-- [ ] S05-04 — Implement responsive constraints, anchors, logical coordinates, relative sizes, min/max bounds and text-fitting rules.
-- [ ] S05-05 — Implement device variant generation and explicit per-device overrides with reset-to-inherited behavior.
-- [ ] S05-06 — Implement semantic capture slot mapping by device/platform/locale; provide explicit missing-capture warnings and assignment UI.
-- [ ] S05-07 — Add device presets and test layout fixtures across portrait, landscape, phone and tablet aspect ratios. Store presets are distinct from visual device frame definitions.
+- [x] S05-01 — Define versioned device frame geometry, clipping masks, cutouts, screen dimensions, asset licensing metadata and supported orientations.
+- [x] S05-02 — Build a curated initial iPhone, Android phone, iPad and Android tablet frame library with realistic, minimal, clay and frameless options where available.
+- [x] S05-03 — Implement device replacement, frame colors, orientation, capture fit and validated capture aspect ratio; support multiple device layers per artboard.
+- [x] S05-04 — Implement responsive constraints, anchors, logical coordinates, relative sizes, min/max bounds and text-fitting rules.
+- [x] S05-05 — Implement device variant generation and explicit per-device overrides with reset-to-inherited behavior.
+- [x] S05-06 — Implement semantic capture slot mapping by device/platform/locale; provide explicit missing-capture warnings and assignment UI.
+- [x] S05-07 — Add device presets and test layout fixtures across portrait, landscape, phone and tablet aspect ratios. Store presets are distinct from visual device frame definitions.
 
 #### Acceptance tests
 
-- [ ] Change a master design from iPhone to Android and tablet; text, device placement and backgrounds reflow rather than stretch.
-- [ ] Replace the visual frame without losing the source capture binding or corrupting the design.
-- [ ] Change master typography; variants inherit it except where a user has set an explicit override.
-- [ ] A tablet override survives master edits; resetting it restores the resolved inherited layout.
-- [ ] A missing Android or tablet capture is flagged, not silently substituted with a misleading iOS capture.
-- [ ] Portrait and landscape output dimensions and device masks are correct; no unauthorized frame assets are included.
+- [x] Change a master design from iPhone to Android and tablet; text, device placement and backgrounds reflow rather than stretch.
+- [x] Replace the visual frame without losing the source capture binding or corrupting the design.
+- [x] Change master typography; variants inherit it except where a user has set an explicit override.
+- [x] A tablet override survives master edits; resetting it restores the resolved inherited layout.
+- [x] A missing Android or tablet capture is flagged, not silently substituted with a misleading iOS capture.
+- [x] Portrait and landscape output dimensions and device masks are correct; no unauthorized frame assets are included.
 
 **Sprint demo:** Design a phone set once, adapt it to Android and iPad, assign authentic captures, override the tablet layout and switch between variants.
 

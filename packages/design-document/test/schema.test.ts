@@ -83,9 +83,9 @@ describe('design document schema', () => {
   });
 
   it('refuses a migration chain with a gap', () => {
-    expect(() =>
-      migrateDesignDocument({ schemaVersion: 0, artboards: [] }, []),
-    ).toThrowError(/No migration is registered/);
+    expect(() => migrateDesignDocument({ schemaVersion: 0, artboards: [] }, [])).toThrowError(
+      /No migration is registered/,
+    );
   });
 
   it('creates a valid empty document', () => {
@@ -103,5 +103,86 @@ describe('design document schema', () => {
     const text = makeText('layer_text', 'Headline', { text: 'Hello', width: 300 });
     expect(shape.transform.rotation).toBe(0);
     expect(text.lineHeight).toBe(1.15);
+  });
+
+  it('accepts Sprint 05 responsive, device and variant fields additively', () => {
+    const document = createEmptyDocument();
+    document.artboards[0]!.devicePresetId = 'iphone-67';
+    document.artboards[0]!.layers.push(
+      makeText('text_responsive', 'Responsive headline', {
+        text: 'Adapt me',
+        width: 600,
+        autoFit: 'shrink',
+        minFontSize: 24,
+        layout: {
+          horizontal: 'stretch',
+          vertical: 'top',
+          width: 'relative',
+          minWidth: 200,
+          maxWidth: 1200,
+        },
+      }),
+      {
+        id: 'device_responsive',
+        name: 'Phone',
+        type: 'device',
+        visible: true,
+        locked: false,
+        opacity: 1,
+        panorama: false,
+        layout: { horizontal: 'center', vertical: 'bottom' },
+        transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+        deviceId: 'phone-pro-67',
+        deviceVersion: 1,
+        presetId: 'iphone-67',
+        captureAssetId: 'capture',
+        width: 800,
+        orientation: 'portrait',
+        fit: 'cover',
+        showShadow: true,
+      },
+    );
+    document.captureSlots.push({
+      id: 'slot_semantic',
+      name: 'Dashboard',
+      assetIds: [],
+      platform: 'android',
+      family: 'tablet',
+      semanticKey: 'dashboard',
+      required: true,
+      locale: 'de-DE',
+    });
+    document.variants.push({
+      id: 'variant_tablet',
+      name: 'Tablet',
+      presetId: 'ipad-129',
+      orientation: 'landscape',
+      layerPatches: [{ layerId: 'text_responsive', patch: { fontSize: 72 } }],
+    });
+
+    const parsed = parseDesignDocument(document);
+    expect(parsed.artboards[0]?.devicePresetId).toBe('iphone-67');
+    expect(parsed.artboards[0]?.layers[0]).toMatchObject({
+      autoFit: 'shrink',
+      minFontSize: 24,
+      layout: { horizontal: 'stretch', width: 'relative' },
+    });
+    expect(parsed.captureSlots[0]).toMatchObject({
+      family: 'tablet',
+      semanticKey: 'dashboard',
+      required: true,
+      locale: 'de-DE',
+    });
+    expect(parsed.variants[0]).toMatchObject({ presetId: 'ipad-129', orientation: 'landscape' });
+  });
+
+  it('rejects invalid responsive anchors', () => {
+    const document = createEmptyDocument() as unknown as Record<string, unknown>;
+    const artboards = document.artboards as { layers: unknown[] }[];
+    artboards[0]!.layers.push({
+      ...makeText('text_bad', 'Bad', { text: 'x', width: 100 }),
+      layout: { horizontal: 'diagonal' },
+    });
+    expect(() => parseDesignDocument(document)).toThrowError(/failed validation/);
   });
 });
