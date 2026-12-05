@@ -31,8 +31,9 @@ export default function DocsPage() {
         <p className="mt-4 text-[15px] leading-7 text-[var(--muted-foreground)]">
           Appora is a browser-based screenshot studio built one reviewed sprint at a time. This page
           documents the current working increment: accounts, private workspaces, apps, projects,
-          validated captures, autosaved revisions, ordered artboard sets, shared panorama layers and
-          the shared browser/worker renderer.
+          validated captures, autosaved revisions, ordered artboard sets, panorama layers,
+          responsive device presets, reusable device variants and the shared browser/worker
+          renderer.
         </p>
       </div>
 
@@ -91,6 +92,9 @@ export default function DocsPage() {
                 'Apps, projects and immutable design revisions',
                 'Debounced autosave with 409 revision conflicts',
                 'Exact-dimension PNG export from persisted projects',
+                'Responsive layout engine with anchors, relative sizes and text fitting',
+                'Device variants with explicit overrides and reset-to-inherited',
+                'Semantic capture slots with missing-capture warnings',
                 'Shared browser/worker canvas renderer and versioned document schema',
               ].map((item) => (
                 <li
@@ -127,6 +131,9 @@ export default function DocsPage() {
                 'ADR-0005',
                 'Drizzle/PostgreSQL + PGlite fallback, private uploads and optimistic saves',
               ],
+              ['ADR-0006', 'Editor interaction, recovery and transaction model'],
+              ['ADR-0007', 'Ordered artboards, shared layers and panorama geometry'],
+              ['ADR-0008', 'Device presets, responsive layout and variant resolution'],
             ].map(([id, title]) => (
               <div key={id} className="flex gap-3">
                 <Badge variant="outline" className="h-fit shrink-0 font-mono">
@@ -153,6 +160,11 @@ export default function DocsPage() {
               ['panorama', '2 × 1290 × 2796', 'Shared coordinate space and seam continuity'],
               ['rtl', '1290 × 2796', 'Persian, Arabic, Pashto and mixed digits'],
               ['feature-matrix', '1600 × 2000', 'Every layer type and transform'],
+              [
+                'responsive',
+                '1290 × 2796',
+                'Layout constraints, variants and semantic capture slots',
+              ],
             ].map(([id, size, description]) => (
               <div
                 key={id}

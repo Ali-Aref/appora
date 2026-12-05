@@ -7,6 +7,7 @@ import {
   Layers3,
   LockKeyhole,
   MoveHorizontal,
+  MonitorSmartphone,
   Ruler,
   Sparkles,
   Wand2,
@@ -22,8 +23,13 @@ const capabilities = [
   },
   {
     icon: Frame,
-    title: 'Versioned device frames',
-    body: 'Original vector frames with real screen masks, cutouts and licensing metadata.',
+    title: 'Responsive device frames',
+    body: 'Versioned original-vector frames with realistic, minimal, clay and frameless styles, plus store presets kept separate from the visuals.',
+  },
+  {
+    icon: MonitorSmartphone,
+    title: 'One design, every device',
+    body: 'Responsive anchors, text fitting and per-device variant overrides adapt a master design without stretching it.',
   },
   {
     icon: Layers3,

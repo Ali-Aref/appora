@@ -42,7 +42,7 @@ Both runtimes load the same woff2 bytes copied from `@fontsource` by `scripts/se
 - Shared layers use global coordinates. Artboard `sliceIndex` subtracts `sliceIndex * sliceWidth` before drawing.
 - Each slice is rendered independently at its exact output size; no oversized combined canvas is required.
 - A device crossing the boundary appears in both slices without duplication of layer data.
-- Seam continuity is covered by golden images for both slices and can be extended to a pixel-column continuity assertion in Sprint 04.
+- Seam continuity is covered by golden images for both slices; a pixel-column continuity assertion remains a future hardening step.
 
 ## Measurements
 
