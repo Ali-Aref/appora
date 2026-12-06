@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Group as GroupIcon,
+  HelpCircle,
   Layers3,
   Lens,
   Lock,
@@ -22,6 +23,7 @@ import {
   CopyPlus,
   Trash2,
   Ungroup,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -52,6 +54,21 @@ function assetsFor(urls: Record<string, string>): Promise<RenderAssets> {
   const promise = loadAssetsFromUrls(urls);
   assetCache.set(key, promise);
   return promise;
+}
+
+/**
+ * Keep the inline editor tall enough for the visible text so the caret never
+ * disappears below a fixed layer height while a longer line is being typed.
+ * This is only an editing surface; the renderer remains authoritative.
+ */
+function estimatedTextHeight(layer: Extract<Layer, { type: 'text' }>, fallback: number): number {
+  const innerWidth = Math.max(1, layer.width - layer.padding * 2);
+  const averageCharacterWidth = layer.fontSize * 0.55;
+  const lines = layer.text.split('\n').reduce((total, line) => {
+    const wrapped = Math.max(1, Math.ceil((line.length * averageCharacterWidth) / innerWidth));
+    return total + wrapped;
+  }, 0);
+  return Math.max(fallback, lines * layer.fontSize * layer.lineHeight + layer.padding * 2);
 }
 
 type Interaction =
@@ -149,8 +166,13 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
   } | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  const [hoveredLayerId, setHoveredLayerId] = useState<string | null>(null);
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const interaction = useRef<Interaction | null>(null);
   const canvasReady = useRef(false);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const zoomAnchor = useRef<{ logical: Point; screen: Point } | null>(null);
 
   const artboard = designDocument.artboards[artboardIndex] ?? designDocument.artboards[0];
 
@@ -185,7 +207,24 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
   }, [artboard, viewportSize, zoom]);
 
   useEffect(() => {
+    zoomAnchor.current = null;
+    setHoveredLayerId(null);
+    setEditingLayerId(null);
+  }, [artboard?.id]);
+
+  useEffect(() => {
     if (!artboard || viewportSize.width === 0 || viewportSize.height === 0) return;
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (anchor) {
+      // Wheel zoom keeps the point under the cursor fixed instead of snapping
+      // the artboard back to the middle of the viewport.
+      setCamera({
+        x: Math.round(anchor.screen.x - anchor.logical.x * scale),
+        y: Math.round(anchor.screen.y - anchor.logical.y * scale),
+      });
+      return;
+    }
     setCamera({
       x: Math.round((viewportSize.width - artboard.width * scale) / 2),
       y: Math.round((viewportSize.height - artboard.height * scale) / 2),
@@ -240,7 +279,8 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
         target?.tagName === 'SELECT' ||
-        target?.isContentEditable;
+        target?.isContentEditable ||
+        target?.closest('button, a, [role="button"], [data-studio-editor]');
       if (editing) return;
       if (event.code === 'Space') {
         event.preventDefault();
@@ -276,14 +316,67 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
     const viewport = viewportRef.current;
     if (!viewport) return;
     const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-studio-editor]')) return;
+      const delta =
+        event.deltaMode === 1
+          ? event.deltaY * 16
+          : event.deltaMode === 2
+            ? event.deltaY * 400
+            : event.deltaY;
+      if (delta === 0) return;
       event.preventDefault();
-      const next = Math.max(0.05, Math.min(4, scale * Math.exp(-event.deltaY * 0.0015)));
+      const next = Math.max(0.05, Math.min(4, scale * Math.exp(-delta * 0.0015)));
+      if (Math.abs(next - scale) < 0.0005) return;
+      const rect = viewport.getBoundingClientRect();
+      const screen = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      zoomAnchor.current = {
+        logical: { x: (screen.x - camera.x) / scale, y: (screen.y - camera.y) / scale },
+        screen,
+      };
       setZoom(Number(next.toFixed(3)));
     };
     viewport.addEventListener('wheel', wheel, { passive: false });
     return () => viewport.removeEventListener('wheel', wheel);
-  }, [scale, setZoom]);
+  }, [scale, camera.x, camera.y, setZoom]);
+
+  useEffect(() => {
+    if (!editingLayerId) return;
+    const element = editorRef.current;
+    if (!element) return;
+    element.focus();
+    const end = element.value.length;
+    element.setSelectionRange(end, end);
+  }, [editingLayerId]);
+
+  useEffect(() => {
+    if (!editingLayerId) return;
+    const layer = findLayer(designDocument, editingLayerId);
+    if (!layer || layer.type !== 'text' || !layer.visible) setEditingLayerId(null);
+  }, [designDocument, editingLayerId]);
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (globalThis.document.activeElement !== viewportRef.current) return;
+      const state = store.getState();
+      if (state.selectedLayerIds.length !== 1) return;
+      const layer = findLayer(state.document, state.selectedLayerIds[0]!);
+      if (!layer || layer.type !== 'text' || layer.locked) return;
+      event.preventDefault();
+      setEditingLayerId(layer.id);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [store]);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -350,7 +443,13 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
     }
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest('[data-studio-handle]') || target.closest('[data-studio-guide]')) return;
+    if (
+      target.closest('[data-studio-handle]') ||
+      target.closest('[data-studio-guide]') ||
+      target.closest('[data-studio-editor]')
+    ) {
+      return;
+    }
     if (target.closest('[data-studio-menu]')) return;
 
     const point = toLogical(event.clientX, event.clientY);
@@ -383,7 +482,22 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
 
   function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
     const state = interaction.current;
-    if (!state || state.pointerId !== event.pointerId) return;
+    if (!state) {
+      if (editingLayerId) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          '[data-studio-handle],[data-studio-guide],[data-studio-menu],[data-studio-editor]',
+        )
+      ) {
+        setHoveredLayerId(null);
+        return;
+      }
+      const hoverPoint = toLogical(event.clientX, event.clientY);
+      setHoveredLayerId(hitTest(designDocument, artboard, hoverPoint.x, hoverPoint.y)?.id ?? null);
+      return;
+    }
+    if (state.pointerId !== event.pointerId) return;
 
     if (state.kind === 'pan') {
       setCamera({
@@ -591,7 +705,12 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
     const point = toLogical(event.clientX, event.clientY);
     const hit = hitTest(designDocument, artboard, point.x, point.y);
     if (hit && !store.getState().selectedLayerIds.includes(hit.id)) selectLayer(hit.id);
-    setContextMenu({ x: event.clientX, y: event.clientY });
+    const menuWidth = 224;
+    const menuHeight = 380;
+    setContextMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8)),
+    });
   }
 
   if (!artboard) {
@@ -615,13 +734,35 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
     (id) => findLayer(designDocument, id)?.type === 'group',
   );
   const topLevelSelection = artboard.layers.filter((layer) => selectedLayerIds.includes(layer.id));
+  const editingLayer = editingLayerId ? findLayer(designDocument, editingLayerId) : null;
+  const editingTextLayer = editingLayer?.type === 'text' ? editingLayer : null;
+  const editingBounds = editingTextLayer
+    ? layerWorldBounds(designDocument, artboard, editingTextLayer.id)
+    : null;
+  const editingHeight =
+    editingTextLayer && editingBounds
+      ? estimatedTextHeight(editingTextLayer, editingBounds.height) * scale
+      : 0;
+  const editingScreen = editingBounds ? toScreen({ x: editingBounds.x, y: editingBounds.y }) : null;
+  const hoveredLayer = hoveredLayerId ? findLayer(designDocument, hoveredLayerId) : null;
+  const hoveredBounds =
+    hoveredLayer && !selectedLayerIds.includes(hoveredLayer.id) && !editingLayerId
+      ? layerWorldBounds(designDocument, artboard, hoveredLayer.id)
+      : null;
+  const hoveredScreen = hoveredBounds ? toScreen({ x: hoveredBounds.x, y: hoveredBounds.y }) : null;
 
   return (
     <div
       ref={viewportRef}
       className={cn(
         'relative h-full w-full overflow-hidden bg-[var(--editor-canvas)] outline-none',
-        spacePressed ? 'cursor-grab' : 'cursor-default',
+        editingLayerId
+          ? 'cursor-text'
+          : spacePressed
+            ? 'cursor-grab'
+            : hoveredLayerId
+              ? 'cursor-move'
+              : 'cursor-default',
       )}
       tabIndex={0}
       data-studio-viewport="true"
@@ -629,13 +770,23 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
       onPointerMove={handlePointerMove}
       onPointerUp={finishInteraction}
       onPointerCancel={finishInteraction}
+      onPointerLeave={() => setHoveredLayerId(null)}
       onContextMenu={openContextMenu}
       onDoubleClick={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (
+          target?.closest('[data-studio-editor]') ||
+          target?.closest('[data-studio-handle]') ||
+          target?.closest('[data-studio-menu]')
+        ) {
+          return;
+        }
         const point = toLogical(event.clientX, event.clientY);
         const hit = hitTest(designDocument, artboard, point.x, point.y);
-        if (hit?.type === 'text') {
+        if (hit?.type === 'text' && !hit.locked) {
+          event.preventDefault();
           selectLayer(hit.id);
-          window.setTimeout(() => globalThis.document.getElementById('inspector-text')?.focus(), 0);
+          setEditingLayerId(hit.id);
         }
       }}
       aria-label={`${artboard.name} canvas`}
@@ -735,8 +886,24 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
         );
       })}
 
+      {/* Hover outline */}
+      {hoveredBounds && hoveredScreen ? (
+        <div
+          aria-hidden="true"
+          className="border-[var(--accent)]/45 pointer-events-none absolute z-10 border"
+          style={{
+            left: hoveredScreen.x,
+            top: hoveredScreen.y,
+            width: hoveredBounds.width * scale,
+            height: hoveredBounds.height * scale,
+            transform: `rotate(${hoveredBounds.rotation}deg)`,
+            transformOrigin: 'center',
+          }}
+        />
+      ) : null}
+
       {/* Selection box and handles */}
-      {selection && selectionScreen ? (
+      {selection && selectionScreen && !editingLayerId ? (
         <div
           aria-hidden="true"
           className={cn(
@@ -763,7 +930,7 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
               <div
                 data-studio-handle="rotate"
                 role="presentation"
-                className="pointer-events-auto absolute -top-7 left-1/2 size-2.5 -translate-x-1/2 cursor-grab rounded-full border border-[var(--accent)] bg-white"
+                className="pointer-events-auto absolute -top-8 left-1/2 size-3 -translate-x-1/2 cursor-grab rounded-full border-2 border-[var(--accent)] bg-white shadow-sm"
                 onPointerDown={beginRotate}
               />
               <span className="absolute -top-5 left-1/2 h-3 w-px -translate-x-1/2 bg-[var(--accent)]" />
@@ -780,7 +947,7 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
                   data-studio-handle={corner}
                   role="presentation"
                   className={cn(
-                    'pointer-events-auto absolute size-2 rounded-[1px] border border-[var(--accent)] bg-white',
+                    'pointer-events-auto absolute size-2.5 rounded-[1px] border border-[var(--accent)] bg-white shadow-sm',
                     position,
                   )}
                   onPointerDown={(event) => beginResize(event, corner)}
@@ -788,6 +955,68 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
               ))}
             </>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* Inline text editor */}
+      {editingTextLayer && editingBounds && editingScreen ? (
+        <div
+          data-studio-editor="true"
+          className="absolute z-40"
+          style={{
+            left: editingScreen.x,
+            top: editingScreen.y,
+            width: editingBounds.width * scale,
+            height: editingHeight,
+            transform: `rotate(${editingBounds.rotation}deg)`,
+            transformOrigin: 'center',
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <textarea
+            ref={editorRef}
+            aria-label={`Edit ${editingTextLayer.name}`}
+            value={editingTextLayer.text}
+            onChange={(event) =>
+              execute({ type: 'text.set', layerId: editingTextLayer.id, text: event.target.value })
+            }
+            onPointerDown={(event) => event.stopPropagation()}
+            onBlur={() => setEditingLayerId(null)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (
+                event.key === 'Escape' ||
+                ((event.metaKey || event.ctrlKey) && event.key === 'Enter')
+              ) {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
+            spellCheck={false}
+            className="bg-[var(--accent)]/5 absolute inset-0 resize-none rounded-sm border border-dashed border-[var(--accent)] p-0 outline-none"
+            style={{
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              fontFamily: editingTextLayer.fontFamily,
+              fontWeight: editingTextLayer.fontWeight,
+              fontSize: editingTextLayer.fontSize * scale,
+              lineHeight: editingTextLayer.lineHeight,
+              letterSpacing: editingTextLayer.letterSpacing * scale,
+              textAlign: editingTextLayer.align,
+              direction:
+                editingTextLayer.direction === 'auto' ? undefined : editingTextLayer.direction,
+              padding: editingTextLayer.padding * scale,
+              color: 'transparent',
+              caretColor: 'var(--accent)',
+              whiteSpace: 'pre-wrap',
+              overflow: 'hidden',
+            }}
+          />
+          <span className="pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded-sm bg-[var(--accent)] px-1.5 py-0.5 text-[9px] font-medium text-white">
+            Editing {editingTextLayer.name} · Esc to finish
+          </span>
         </div>
       ) : null}
 
@@ -830,8 +1059,74 @@ export function StudioCanvas({ onWarnings }: { onWarnings: (warnings: RenderWarn
         }}
       />
 
-      <div className="bg-[var(--surface)]/90 pointer-events-none absolute bottom-2 left-3 z-30 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[9px] text-[var(--muted-foreground)] shadow-[var(--shadow-sm)]">
-        {Math.round(scale * 100)}% · {Math.round(camera.x)},{Math.round(camera.y)}
+      <div
+        data-studio-menu="true"
+        className="absolute bottom-2 left-3 z-30 flex flex-col items-start gap-1"
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {helpOpen ? (
+          <div
+            role="dialog"
+            aria-label="Studio shortcuts"
+            className="w-64 rounded-lg border border-[var(--border)] bg-[var(--surface-overlay)] p-2 text-[10px] text-[var(--foreground)] shadow-[var(--shadow-lg)]"
+          >
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="text-[10px] font-semibold">Shortcuts</p>
+              <button
+                type="button"
+                aria-label="Close shortcuts"
+                onClick={() => setHelpOpen(false)}
+                className="rounded p-0.5 text-[var(--muted-foreground)] outline-none hover:text-[var(--foreground)] focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
+              >
+                <X aria-hidden className="size-3" />
+              </button>
+            </div>
+            <ul className="space-y-1 leading-4 text-[var(--muted-foreground)]">
+              <li className="flex justify-between gap-3">
+                <span>Scroll / pinch</span>
+                <span className="font-mono text-[9px]">Zoom at cursor</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Space + drag / middle drag</span>
+                <span className="font-mono text-[9px]">Pan</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Shift-click</span>
+                <span className="font-mono text-[9px]">Multi-select</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Double-click text / Enter</span>
+                <span className="font-mono text-[9px]">Edit text</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Arrow keys</span>
+                <span className="font-mono text-[9px]">Nudge (⇧ ×10)</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>⌘Z / ⌘⇧Z</span>
+                <span className="font-mono text-[9px]">Undo / redo</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>⌘D / ⌘G / ⌘A</span>
+                <span className="font-mono text-[9px]">Duplicate / group / all</span>
+              </li>
+            </ul>
+          </div>
+        ) : null}
+        <div className="bg-[var(--surface)]/90 pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--border)] py-0.5 pl-2 pr-1 font-mono text-[9px] text-[var(--muted-foreground)] shadow-[var(--shadow-sm)] backdrop-blur">
+          <span>
+            {Math.round(scale * 100)}% · {Math.round(camera.x)},{Math.round(camera.y)}
+          </span>
+          <button
+            type="button"
+            aria-label="Keyboard shortcuts"
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((open) => !open)}
+            className="rounded-full p-0.5 outline-none hover:text-[var(--foreground)] focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
+          >
+            <HelpCircle aria-hidden className="size-3" />
+          </button>
+        </div>
       </div>
 
       {contextMenu ? (

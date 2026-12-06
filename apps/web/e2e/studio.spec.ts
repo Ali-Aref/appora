@@ -29,6 +29,45 @@ test.describe('studio prototype', () => {
     expect(png.height).toBe(2796);
   });
 
+  test('edits text inline and zooms around the pointer', async ({ page }) => {
+    await page.goto('/studio');
+    const canvas = page.locator('canvas[data-studio-canvas="true"]');
+    await expect(canvas).toHaveAttribute('data-rendered', 'true', { timeout: 60_000 });
+
+    await page.getByRole('button', { name: 'Headline', exact: true }).click();
+    await page.locator('[data-studio-viewport]').focus();
+    await page.keyboard.press('Enter');
+
+    const editor = page.getByLabel('Edit Headline');
+    await expect(editor).toBeVisible();
+    await expect(editor).toBeFocused();
+    await editor.fill('Inline editing is fast');
+    await expect(page.locator('#inspector-text')).toHaveValue('Inline editing is fast');
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+
+    const before = await canvas.boundingBox();
+    expect(before).not.toBeNull();
+    if (!before) return;
+    const cursor = { x: before.x + before.width * 0.3, y: before.y + before.height * 0.4 };
+    const logical = {
+      x: (cursor.x - before.x) / (before.width / 1290),
+      y: (cursor.y - before.y) / (before.height / 2796),
+    };
+    await page.mouse.move(cursor.x, cursor.y);
+    await page.mouse.wheel(0, -300);
+    await expect
+      .poll(async () => (await canvas.boundingBox())?.width ?? before.width)
+      .toBeGreaterThan(before.width);
+
+    const after = await canvas.boundingBox();
+    expect(after).not.toBeNull();
+    if (!after) return;
+    const scale = after.width / 1290;
+    expect(Math.abs(after.x - (cursor.x - logical.x * scale))).toBeLessThan(3);
+    expect(Math.abs(after.y - (cursor.y - logical.y * (after.height / 2796)))).toBeLessThan(3);
+  });
+
   test('moves a selected layer with a drag transaction and keyboard nudges', async ({ page }) => {
     await page.goto('/studio');
     const canvas = page.locator('canvas[data-studio-canvas="true"]');

@@ -250,7 +250,7 @@ Implemented through Sprint 12:
 - Role-protected administration for template publishing, store specifications, device licensing metadata, users, exports, content, diagnostics and an append-only audit log.
 - Engine-independent document schema, migration runner, command-based undo/redo and transaction grouping.
 - Shared canvas renderer: text wrapping, custom fonts, RTL, rect/ellipse/line/arrow/icon shapes, solid/linear/radial/mesh gradients, reusable patterns, images with crop/masks/filters, redactions, feature callouts, pseudo-3D perspective, borders, shadows, device frames, groups and panorama clipping.
-- Professional single-artboard editor: pan/zoom/fit, rulers, manual and smart guides, snapping, marquee and shift multi-select, drag/resize/rotate handles, alignment/distribution and keyboard shortcuts.
+- Professional single-artboard editor: cursor-anchored wheel zoom, pan/fit, rulers, manual and smart guides, snapping, hover targeting, marquee and shift multi-select, drag/resize/rotate handles, inline on-canvas text editing, alignment/distribution and keyboard shortcuts.
 - Layer tree with add, nested selection, inline rename, reorder, duplicate, delete, lock/hide and group/ungroup.
 - Full typography, shape, image, device and callout inspectors plus gradient/stop, mesh, pattern, filter and perspective editors.
 - Debounced autosave with local unsaved-draft recovery and conflict-safe reload.

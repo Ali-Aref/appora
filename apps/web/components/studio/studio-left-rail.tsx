@@ -88,22 +88,23 @@ export function StudioLeftRail() {
 
   return (
     <aside className="relative z-40 flex h-full w-[264px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)]">
-      <div className="flex gap-1 border-b border-[var(--border)] p-2">
+      <div className="grid grid-cols-3 gap-1 border-b border-[var(--border)] p-2">
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
             aria-pressed={tab === item.id}
+            title={item.label}
             className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]',
+              'flex min-w-0 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]',
               tab === item.id
                 ? 'bg-[var(--surface-muted)] text-[var(--foreground)]'
                 : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
             )}
           >
-            <item.icon aria-hidden className="size-3.5" />
-            {item.label}
+            <item.icon aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{item.label}</span>
           </button>
         ))}
       </div>
