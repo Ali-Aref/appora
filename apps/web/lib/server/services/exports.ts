@@ -15,7 +15,7 @@ import {
 } from '@appora/export-core';
 import { computeOutputDependencyHash } from '@appora/release-core';
 import { RENDERER_VERSION } from '@appora/renderer';
-import { getStoreSpecification, getStoreTarget } from '@appora/store-specs';
+import { type StoreSpecification, type StoreTarget } from '@appora/store-specs';
 import {
   apps,
   assets,
@@ -25,7 +25,9 @@ import {
   fontAssets,
   projects,
   releases,
+  users,
   workspaceMembers,
+  workspaces,
 } from '@appora/database';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { db } from '../db';
@@ -33,6 +35,7 @@ import { AuthorizationError, ConflictError, ValidationError } from '../errors';
 import { deleteObject, getObject, getObjectOrNull, putObject } from '../storage';
 import { enqueueExport, removeQueuedExport } from '../export-queue';
 import { requireWorkspaceMembership } from './users';
+import { listPublicStoreSpecifications } from './store-specs-admin';
 
 const RETENTION_DAYS = 30;
 
@@ -165,31 +168,40 @@ export async function requireExportAccess(userId: string, jobId: string): Promis
   return job;
 }
 
-function resolveTargets(targetIds: readonly string[]): ExportTargetSnapshot[] {
+function resolveTargets(
+  targetIds: readonly string[],
+  specifications: readonly StoreSpecification[],
+): ExportTargetSnapshot[] {
   const targets: ExportTargetSnapshot[] = [];
   for (const targetId of targetIds) {
-    const target = getStoreTarget(targetId);
-    if (!target) {
+    let found: { target: StoreTarget; specification: StoreSpecification } | undefined;
+    for (const specification of specifications) {
+      const target = specification.targets.find((candidate) => candidate.id === targetId);
+      if (target) {
+        found = { target, specification };
+        break;
+      }
+    }
+    if (!found) {
       throw new ValidationError('Unknown store target.', { targetId });
     }
-    const specification = getStoreSpecification(
-      target.storeId === 'apple-app-store' ? 'apple-app-store-2026.12' : 'google-play-2026.12',
-    );
-    if (!specification) throw new Error(`No specification registered for ${target.storeId}.`);
     targets.push({
-      target,
-      specificationId: specification.id,
-      specificationVersion: specification.version,
-      storeName: specification.name,
+      target: found.target,
+      specificationId: found.specification.id,
+      specificationVersion: found.specification.version,
+      storeName: found.specification.name,
     });
   }
   return targets;
 }
 
-function specificationSnapshots(targets: readonly ExportTargetSnapshot[]) {
+function specificationSnapshots(
+  targets: readonly ExportTargetSnapshot[],
+  specifications: readonly StoreSpecification[],
+) {
   const ids = new Set(targets.map((entry) => entry.specificationId));
   return [...ids].map((id) => {
-    const specification = getStoreSpecification(id);
+    const specification = specifications.find((candidate) => candidate.id === id);
     if (!specification) throw new Error(`Missing store specification ${id}.`);
     return {
       id: specification.id,
@@ -274,9 +286,10 @@ export async function createExportJob(userId: string, raw: unknown): Promise<Exp
     .from(fontAssets)
     .where(eq(fontAssets.workspaceId, access.project.workspaceId));
 
-  const targets = resolveTargets(request.targetIds);
+  const activeSpecifications = await listPublicStoreSpecifications();
+  const targets = resolveTargets(request.targetIds, activeSpecifications);
   if (targets.length === 0) throw new ValidationError('Select at least one store target.');
-  const specifications = specificationSnapshots(targets);
+  const specifications = specificationSnapshots(targets, activeSpecifications);
   const jobId = createId('exp');
   const createdAt = new Date();
   const snapshot: ExportSnapshot = {
@@ -569,21 +582,61 @@ export async function listExportJobs(
   return Promise.all(rows.map((entry) => syncExportJob(entry.job)));
 }
 
+export type AdminExportJobSummary = ExportJobSummary & {
+  workspaceId: string;
+  workspaceName: string;
+  ownerEmail: string | null;
+};
+
+/** Platform administrators see every export job without workspace membership. */
+export async function adminListExportJobs(limit = 60): Promise<AdminExportJobSummary[]> {
+  const database = await db();
+  const rows = await database
+    .select({ job: exportJobs })
+    .from(exportJobs)
+    .orderBy(desc(exportJobs.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  const synced = await Promise.all(rows.map((entry) => syncExportJob(entry.job)));
+  const workspaceIds = [...new Set(rows.map((entry) => entry.job.workspaceId))];
+  const workspaceRows =
+    workspaceIds.length === 0
+      ? []
+      : await database
+          .select({
+            id: workspaces.id,
+            name: workspaces.name,
+            email: users.email,
+          })
+          .from(workspaces)
+          .innerJoin(users, eq(workspaces.ownerId, users.id))
+          .where(inArray(workspaces.id, workspaceIds));
+  const byId = new Map(workspaceRows.map((row) => [row.id, row]));
+  return synced.map((summary, index) => {
+    const job = rows[index]!.job;
+    const workspace = byId.get(job.workspaceId);
+    return {
+      ...summary,
+      workspaceId: job.workspaceId,
+      workspaceName: workspace?.name ?? job.workspaceId,
+      ownerEmail: workspace?.email ?? null,
+    };
+  });
+}
+
 export async function getExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
   const row = await requireExportAccess(userId, jobId);
   return syncExportJob(row);
 }
 
-export async function cancelExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
-  const row = await requireExportAccess(userId, jobId);
+async function cancelExportRow(row: ExportJobRow): Promise<ExportJobSummary> {
   if (row.status === 'completed') {
     throw new ConflictError('This export already completed and cannot be cancelled.');
   }
-  if (row.status === 'cancelled') return getExportJob(userId, jobId);
+  if (row.status === 'cancelled') return syncExportJob(row);
 
   const database = await db();
-  await removeQueuedExport(jobId);
-  await putObject(exportJobPaths(jobId).cancel, Buffer.from('cancel\n'));
+  await removeQueuedExport(row.id);
+  await putObject(exportJobPaths(row.id).cancel, Buffer.from('cancel\n'));
   if (row.status === 'queued') {
     const updated = await database
       .update(exportJobs)
@@ -593,29 +646,41 @@ export async function cancelExportJob(userId: string, jobId: string): Promise<Ex
         completedAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(exportJobs.id, jobId))
+      .where(eq(exportJobs.id, row.id))
       .returning();
-    await deleteObject(exportJobPaths(jobId).zip).catch(() => undefined);
+    await deleteObject(exportJobPaths(row.id).zip).catch(() => undefined);
     return summary(updated[0] ?? row);
   }
 
   const updated = await database
     .update(exportJobs)
     .set({ cancelRequested: true, updatedAt: new Date() })
-    .where(eq(exportJobs.id, jobId))
+    .where(eq(exportJobs.id, row.id))
     .returning();
   return summary(updated[0] ?? row);
 }
 
-export async function retryExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
+export async function cancelExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
   const row = await requireExportAccess(userId, jobId);
+  return cancelExportRow(row);
+}
+
+export async function cancelExportJobAsAdmin(jobId: string): Promise<ExportJobSummary> {
+  const database = await db();
+  const rows = await database.select().from(exportJobs).where(eq(exportJobs.id, jobId)).limit(1);
+  const row = rows[0];
+  if (!row) throw new AuthorizationError('Export job not found.');
+  return cancelExportRow(row);
+}
+
+async function retryExportRow(row: ExportJobRow): Promise<ExportJobSummary> {
   if (row.status === 'completed') {
     throw new ConflictError('This export already completed.');
   }
   if (row.status === 'processing') {
     throw new ConflictError('Wait for the current export attempt to stop before retrying.');
   }
-  const paths = exportJobPaths(jobId);
+  const paths = exportJobPaths(row.id);
   await Promise.all([
     deleteObject(paths.result).catch(() => undefined),
     deleteObject(paths.cancel).catch(() => undefined),
@@ -637,12 +702,25 @@ export async function retryExportJob(userId: string, jobId: string): Promise<Exp
       zipChecksum: null,
       updatedAt: new Date(),
     })
-    .where(eq(exportJobs.id, jobId))
+    .where(eq(exportJobs.id, row.id))
     .returning();
-  await enqueueExport(jobId);
+  await enqueueExport(row.id);
   const job = updated[0];
   if (!job) throw new Error('Export job update returned no row.');
   return summary(job);
+}
+
+export async function retryExportJob(userId: string, jobId: string): Promise<ExportJobSummary> {
+  const row = await requireExportAccess(userId, jobId);
+  return retryExportRow(row);
+}
+
+export async function retryExportJobAsAdmin(jobId: string): Promise<ExportJobSummary> {
+  const database = await db();
+  const rows = await database.select().from(exportJobs).where(eq(exportJobs.id, jobId)).limit(1);
+  const row = rows[0];
+  if (!row) throw new AuthorizationError('Export job not found.');
+  return retryExportRow(row);
 }
 
 export async function readExportZip(

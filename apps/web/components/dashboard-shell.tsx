@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Badge,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -15,11 +14,13 @@ import {
   cn,
 } from '@appora/ui';
 import {
+  Activity,
   AppWindow,
   Boxes,
   ChevronDown,
   CircleHelp,
-  Download,
+  Cpu,
+  FileText,
   FolderKanban,
   HardDrive,
   LayoutDashboard,
@@ -27,9 +28,13 @@ import {
   LogOut,
   Menu,
   Palette,
+  Ruler,
   Settings,
   Shield,
+  ShieldCheck,
+  Smartphone,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -56,7 +61,19 @@ const primaryNav = [
   { href: '/dashboard/templates', label: 'Templates', icon: LayoutTemplate },
   { href: '/dashboard/assets', label: 'Assets', icon: Boxes },
   { href: '/dashboard/brand-kits', label: 'Brand kits', icon: Palette },
-  { href: '/dashboard/exports', label: 'Exports', icon: Download, later: 'S07' },
+] as const;
+
+const adminNav = [
+  { href: '/admin', label: 'Overview', icon: Shield, exact: true },
+  { href: '/admin/templates', label: 'Templates', icon: LayoutTemplate },
+  { href: '/admin/store-specs', label: 'Store specs', icon: Ruler },
+  { href: '/admin/devices', label: 'Devices', icon: Smartphone },
+  { href: '/admin/users', label: 'Users & workspaces', icon: Users },
+  { href: '/admin/exports', label: 'Export monitor', icon: Activity },
+  { href: '/admin/assets', label: 'Private assets', icon: Boxes },
+  { href: '/admin/content', label: 'Content', icon: FileText },
+  { href: '/admin/audit', label: 'Audit log', icon: ShieldCheck },
+  { href: '/admin/diagnostics', label: 'Diagnostics', icon: Cpu },
 ] as const;
 
 export function DashboardShell({
@@ -151,23 +168,6 @@ export function DashboardShell({
               'exact' in item && item.exact
                 ? pathname === item.href
                 : pathname.startsWith(item.href);
-            const disabled = 'later' in item;
-            if (disabled) {
-              return (
-                <Tooltip key={item.href}>
-                  <TooltipTrigger asChild>
-                    <span className="flex cursor-not-allowed items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium text-[var(--subtle-foreground)]">
-                      <item.icon aria-hidden className="size-3.5" />
-                      {item.label}
-                      <Badge variant="outline" className="ml-auto px-1 py-0 text-[9px]">
-                        {item.later}
-                      </Badge>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>Planned for {item.later}</TooltipContent>
-                </Tooltip>
-              );
-            }
             return (
               <Link
                 key={item.href}
@@ -208,18 +208,40 @@ export function DashboardShell({
             <HardDrive aria-hidden className="size-3.5" />
             Local-only
           </Link>
-          <Link
-            href="/admin"
-            onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium text-[var(--muted-foreground)] outline-none transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
-          >
-            <Shield aria-hidden className="size-3.5" />
-            Administration
-            <Badge variant="outline" className="ml-auto px-1 py-0 text-[9px]">
-              S10
-            </Badge>
-          </Link>
         </div>
+
+        {admin ? (
+          <>
+            <p className="px-2 pb-1.5 pt-5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--subtle-foreground)]">
+              Administration
+            </p>
+            <div className="space-y-0.5">
+              {adminNav.map((item) => {
+                const active =
+                  'exact' in item && item.exact
+                    ? pathname === item.href
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]',
+                      active
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-soft-foreground)]'
+                        : 'text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]',
+                    )}
+                  >
+                    <item.icon aria-hidden className="size-3.5" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
       </nav>
 
       <div className="border-t border-[var(--border)] p-2">

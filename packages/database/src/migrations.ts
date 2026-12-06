@@ -297,4 +297,120 @@ export const migrations: Migration[] = [
       ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS reused_file_count integer NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 5,
+    name: 'public site administration, versioned specs and audit trail',
+    sql: `
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS platform_role text NOT NULL DEFAULT 'member';
+      ALTER TABLE users DROP CONSTRAINT IF EXISTS users_platform_role_check;
+      ALTER TABLE users ADD CONSTRAINT users_platform_role_check
+        CHECK (platform_role IN ('member', 'admin'));
+
+      CREATE TABLE IF NOT EXISTS audit_events (
+        id text PRIMARY KEY,
+        actor_id text REFERENCES users(id) ON DELETE SET NULL,
+        actor_email text,
+        workspace_id text REFERENCES workspaces(id) ON DELETE SET NULL,
+        action text NOT NULL,
+        entity_type text NOT NULL,
+        entity_id text,
+        summary text NOT NULL DEFAULT '',
+        metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+        ip_address text,
+        user_agent text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS audit_events_actor_idx ON audit_events (actor_id);
+      CREATE INDEX IF NOT EXISTS audit_events_action_idx ON audit_events (action);
+      CREATE INDEX IF NOT EXISTS audit_events_entity_idx ON audit_events (entity_type, entity_id);
+      CREATE INDEX IF NOT EXISTS audit_events_created_idx ON audit_events (created_at);
+
+      CREATE TABLE IF NOT EXISTS store_spec_versions (
+        id text PRIMARY KEY,
+        store_id text NOT NULL,
+        version text NOT NULL,
+        status text NOT NULL DEFAULT 'draft',
+        specification jsonb NOT NULL,
+        checksum text NOT NULL,
+        changelog text NOT NULL DEFAULT '',
+        based_on_version text,
+        created_by text REFERENCES users(id) ON DELETE SET NULL,
+        published_by text REFERENCES users(id) ON DELETE SET NULL,
+        published_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT store_spec_versions_status_check
+          CHECK (status IN ('draft', 'published', 'archived'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS store_spec_versions_store_version_unique
+        ON store_spec_versions (store_id, version);
+      CREATE INDEX IF NOT EXISTS store_spec_versions_status_idx ON store_spec_versions (status);
+
+      CREATE TABLE IF NOT EXISTS device_asset_versions (
+        id text PRIMARY KEY,
+        frame_id text NOT NULL,
+        version integer NOT NULL,
+        status text NOT NULL DEFAULT 'draft',
+        metadata jsonb NOT NULL,
+        based_on_version integer NOT NULL DEFAULT 1,
+        changelog text NOT NULL DEFAULT '',
+        created_by text REFERENCES users(id) ON DELETE SET NULL,
+        published_by text REFERENCES users(id) ON DELETE SET NULL,
+        published_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT device_asset_versions_status_check
+          CHECK (status IN ('draft', 'published', 'archived'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS device_asset_versions_frame_version_unique
+        ON device_asset_versions (frame_id, version);
+      CREATE INDEX IF NOT EXISTS device_asset_versions_status_idx ON device_asset_versions (status);
+
+      CREATE TABLE IF NOT EXISTS platform_templates (
+        id text PRIMARY KEY,
+        slug text NOT NULL,
+        name text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        category text NOT NULL DEFAULT 'productivity',
+        style text NOT NULL DEFAULT 'minimal',
+        tags jsonb NOT NULL DEFAULT '[]'::jsonb,
+        platforms jsonb NOT NULL DEFAULT '[]'::jsonb,
+        device_families jsonb NOT NULL DEFAULT '[]'::jsonb,
+        status text NOT NULL DEFAULT 'draft',
+        current_version integer NOT NULL DEFAULT 1,
+        license text NOT NULL DEFAULT 'original',
+        source_builtin_id text,
+        preview_generated_at timestamptz,
+        created_by text REFERENCES users(id) ON DELETE SET NULL,
+        updated_by text REFERENCES users(id) ON DELETE SET NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT platform_templates_status_check
+          CHECK (status IN ('draft', 'review', 'published', 'archived'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS platform_templates_slug_unique ON platform_templates (slug);
+      CREATE INDEX IF NOT EXISTS platform_templates_status_idx ON platform_templates (status);
+
+      CREATE TABLE IF NOT EXISTS platform_template_versions (
+        id text PRIMARY KEY,
+        template_id text NOT NULL REFERENCES platform_templates(id) ON DELETE CASCADE,
+        version integer NOT NULL,
+        document jsonb NOT NULL,
+        preview jsonb NOT NULL DEFAULT '{}'::jsonb,
+        changelog text NOT NULL DEFAULT '',
+        created_by text REFERENCES users(id) ON DELETE SET NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS platform_template_versions_template_version_unique
+        ON platform_template_versions (template_id, version);
+
+      CREATE TABLE IF NOT EXISTS content_blocks (
+        key text PRIMARY KEY,
+        title text NOT NULL,
+        body text NOT NULL DEFAULT '',
+        updated_by text REFERENCES users(id) ON DELETE SET NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];

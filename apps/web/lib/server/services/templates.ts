@@ -39,6 +39,11 @@ import {
   templatePreviewAssetUrls,
   type BuiltinTemplateDefinition,
 } from '../../templates/catalog';
+import {
+  getPlatformTemplateDetail,
+  listPublishedPlatformTemplates,
+  type PlatformTemplateSummary,
+} from './platform-templates';
 
 export type TemplateCover = {
   background: string;
@@ -50,7 +55,7 @@ export type TemplateCover = {
 
 export type TemplateSummary = {
   id: string;
-  kind: 'builtin' | 'private';
+  kind: 'builtin' | 'private' | 'platform';
   workspaceId: string | null;
   name: string;
   description: string;
@@ -127,6 +132,31 @@ function builtinSummary(definition: BuiltinTemplateDefinition, favorite: boolean
     screenCount: definition.document.artboards.length,
     favorite,
     cover: coverFromDocument(definition.document),
+  };
+}
+
+function platformSummary(
+  template: PlatformTemplateSummary,
+  screenCount: number,
+  favorite: boolean,
+): TemplateSummary {
+  return {
+    id: template.id,
+    kind: 'platform',
+    workspaceId: null,
+    name: template.name,
+    description: template.description,
+    category: templateCategorySchema.catch('productivity').parse(template.category),
+    style: templateStyleSchema.catch('minimal').parse(template.style),
+    tags: template.tags,
+    platforms: template.platforms,
+    deviceFamilies: template.deviceFamilies,
+    version: template.currentVersion,
+    status: 'published',
+    screenCount,
+    favorite,
+    cover: template.cover,
+    updatedAt: template.updatedAt,
   };
 }
 
@@ -220,6 +250,9 @@ export async function listTemplates(
   const builtins = listBuiltinTemplates().map((definition) =>
     builtinSummary(definition, favorites.has(definition.id)),
   );
+  const platform = (await listPublishedPlatformTemplates()).map((template) =>
+    platformSummary(template, template.screenCount, favorites.has(template.id)),
+  );
   const rows = await database
     .select()
     .from(templates)
@@ -229,7 +262,9 @@ export async function listTemplates(
   const custom = rows
     .filter((row) => filters.includeDrafts || row.status === 'published')
     .map((row) => privateSummary(row, versions.get(row.id)?.document, favorites.has(row.id)));
-  return [...builtins, ...custom].filter((summary) => matchesFilters(summary, filters));
+  return [...builtins, ...platform, ...custom].filter((summary) =>
+    matchesFilters(summary, filters),
+  );
 }
 
 export async function getTemplate(
@@ -250,6 +285,24 @@ export async function getTemplate(
       related: relatedBuiltinTemplates(builtin).map((definition) =>
         builtinSummary(definition, favorites.has(definition.id)),
       ),
+    };
+  }
+
+  const platform = await getPlatformTemplateDetail(templateId);
+  if (platform) {
+    const source = platform.sourceBuiltinId
+      ? listBuiltinTemplates().find((item) => item.id === platform.sourceBuiltinId)
+      : undefined;
+    const related = source
+      ? relatedBuiltinTemplates(source).map((definition) =>
+          builtinSummary(definition, favorites.has(definition.id)),
+        )
+      : [];
+    return {
+      ...platformSummary(platform, platform.screenCount, favorites.has(platform.id)),
+      document: structuredClone(platform.document),
+      previewAssets: platform.preview,
+      related,
     };
   }
 
@@ -357,6 +410,16 @@ function escapeXml(value: string): string {
     .replaceAll('"', '&quot;');
 }
 
+function svgFromDataUrl(url: string): string {
+  const prefix = 'data:image/svg+xml;charset=utf-8,';
+  if (!url.startsWith(prefix)) return url;
+  try {
+    return decodeURIComponent(url.slice(prefix.length));
+  } catch {
+    return url;
+  }
+}
+
 export async function instantiateTemplate(input: {
   userId: string;
   workspaceId: string;
@@ -390,6 +453,13 @@ export async function instantiateTemplate(input: {
   );
   const document = structuredClone(detail.document);
   const builtin = listBuiltinTemplates().find((item) => item.id === input.templateId);
+  const platform = builtin ? null : await getPlatformTemplateDetail(input.templateId);
+  const platformAssetIndex = new Map<string, number>();
+  if (platform) {
+    platform.document.captureSlots.forEach((slot, index) => {
+      for (const assetId of slot.assetIds) platformAssetIndex.set(assetId, index);
+    });
+  }
 
   const referenced = collectAssetIds(document);
   const owned =
@@ -410,10 +480,15 @@ export async function instantiateTemplate(input: {
   let generatedIndex = 0;
   for (const assetId of referenced) {
     if (ownedIds.has(assetId)) continue;
-    const screenIndex = builtin ? assetScreenIndex(builtin, assetId) : generatedIndex;
+    const screenIndex = builtin
+      ? assetScreenIndex(builtin, assetId)
+      : (platformAssetIndex.get(assetId) ?? generatedIndex);
+    const platformUrl = platform?.preview[assetId];
     const svg = builtin
       ? templateCaptureSvg(builtin, screenIndex)
-      : placeholderSvg(detail.name, generatedIndex);
+      : platformUrl
+        ? svgFromDataUrl(platformUrl)
+        : placeholderSvg(detail.name, generatedIndex);
     const created = await createGeneratedCapture({
       userId: input.userId,
       workspaceId: input.workspaceId,

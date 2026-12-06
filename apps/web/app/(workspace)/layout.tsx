@@ -16,6 +16,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       workspace={current}
       workspaces={memberships}
       signOutAction={signOutAction}
+      admin={user.platformRole === 'admin'}
     >
       {children}
     </DashboardShell>

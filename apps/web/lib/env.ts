@@ -23,8 +23,14 @@ const envSchema = z.object({
     .default('true')
     .transform((value) => value === 'true'),
   APPORA_DATA_DIR: z.string().default('.data'),
-  APPORA_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(20 * 1024 * 1024),
+  APPORA_MAX_UPLOAD_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(20 * 1024 * 1024),
   APPORA_RENDER_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  /** Comma-separated emails granted the platform administrator role on sign-up. */
+  ADMIN_EMAILS: z.string().default(''),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -47,6 +53,13 @@ function buildEnv(): AppEnv {
 }
 
 export const env: AppEnv = buildEnv();
+
+/** Emails that receive the platform administrator role at sign-up. */
+export const adminEmails: ReadonlySet<string> = new Set(
+  env.ADMIN_EMAILS.split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
+);
 
 export function serviceStatus() {
   return {

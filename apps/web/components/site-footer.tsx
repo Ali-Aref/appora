@@ -15,25 +15,28 @@ export function SiteFooter() {
         <FooterColumn
           title="Product"
           links={[
-            { href: '/studio', label: 'Studio demo' },
-            { href: '/dashboard', label: 'Dashboard shell' },
-            { href: '/design-system', label: 'Design system' },
+            { href: '/templates', label: 'Template gallery' },
+            { href: '/devices', label: 'Device frames' },
+            { href: '/store-sizes', label: 'Store sizes' },
+            { href: '/tools', label: 'Free tools' },
+            { href: '/docs', label: 'Documentation' },
           ]}
         />
         <FooterColumn
-          title="Feasibility"
+          title="Tools"
           links={[
-            { href: '/lab/render/phone', label: 'Phone render' },
-            { href: '/lab/render/tablet', label: 'Tablet render' },
-            { href: '/lab/render/panorama', label: 'Panorama render' },
-            { href: '/lab/rtl', label: 'RTL lab' },
+            { href: '/tools/validator', label: 'Dimension validator' },
+            { href: '/tools/convert', label: 'PNG / JPEG converter' },
+            { href: '/tools/mockup', label: 'Device mockup maker' },
+            { href: '/local', label: 'Local-only studio' },
           ]}
         />
         <FooterColumn
           title="Project"
           links={[
-            { href: '/admin', label: 'Admin shell' },
-            { href: '/docs', label: 'Documentation' },
+            { href: '/design-system', label: 'Design system' },
+            { href: '/lab/render/phone', label: 'Render lab' },
+            { href: '/lab/rtl', label: 'RTL lab' },
             { href: '/sign-in', label: 'Sign in' },
           ]}
         />

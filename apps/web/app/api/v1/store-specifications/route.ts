@@ -1,18 +1,16 @@
 import { apiErrorResponse, json } from '@/lib/server/api';
 import { requireApiUser } from '@/lib/server/session';
-import {
-  listStoreSpecifications,
-  listStoreTargets,
-} from '@appora/store-specs';
+import { listPublicStoreSpecifications } from '@/lib/server/services/store-specs-admin';
 
 export const runtime = 'nodejs';
 
 export async function GET() {
   try {
     await requireApiUser();
+    const specifications = await listPublicStoreSpecifications();
     return json({
-      specifications: listStoreSpecifications(),
-      targets: listStoreTargets(),
+      specifications,
+      targets: specifications.flatMap((specification) => specification.targets),
     });
   } catch (error) {
     return apiErrorResponse(error);

@@ -584,6 +584,10 @@ importers:
         version: 3.2.7(@types/node@24.19.4)(jiti@2.7.0)(jsdom@27.4.0(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(tsx@4.23.15)
 
   packages/store-specs:
+    dependencies:
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
     devDependencies:
       typescript:
         specifier: ^5.9.3

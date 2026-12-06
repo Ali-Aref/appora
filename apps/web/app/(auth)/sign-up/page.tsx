@@ -8,7 +8,14 @@ export const metadata: Metadata = {
   title: 'Create account',
 };
 
-export default function SignUpPage() {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const raw = Array.isArray(params.callbackUrl) ? params.callbackUrl[0] : params.callbackUrl;
+  const callbackUrl = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
   return (
     <div className="w-full max-w-md">
       <div className="mb-8">
@@ -24,7 +31,7 @@ export default function SignUpPage() {
 
       <Panel>
         <PanelBody>
-          <AuthForm mode="sign-up" />
+          <AuthForm mode="sign-up" callbackUrl={callbackUrl} />
         </PanelBody>
       </Panel>
 

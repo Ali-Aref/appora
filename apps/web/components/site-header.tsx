@@ -17,10 +17,11 @@ import { BrandWordmark } from './brand';
 import { ThemeToggle } from './theme-toggle';
 
 const links = [
-  { href: '/#workflow', label: 'Workflow' },
-  { href: '/#renderer', label: 'Renderer' },
-  { href: '/design-system', label: 'Design system' },
-  { href: '/studio', label: 'Studio demo' },
+  { href: '/templates', label: 'Templates' },
+  { href: '/devices', label: 'Devices' },
+  { href: '/store-sizes', label: 'Store sizes' },
+  { href: '/tools', label: 'Tools' },
+  { href: '/docs', label: 'Docs' },
 ];
 
 export function SiteHeader() {
@@ -35,12 +36,7 @@ export function SiteHeader() {
 
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
           {links.map((link) => {
-            const active =
-              link.href === '/design-system'
-                ? pathname === link.href
-                : link.href === '/studio'
-                  ? pathname.startsWith('/studio')
-                  : false;
+            const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
             return (
               <Link
                 key={link.href}
@@ -59,7 +55,7 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1.5">
           <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
             <Sparkles aria-hidden className="size-3 text-[var(--accent)]" />
-            Sprint 08 localization
+            Sprint 10 · public site
           </span>
           <ThemeToggle />
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: 'Templates' };
 export default async function TemplatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ workspace?: string }>;
+  searchParams: Promise<{ workspace?: string; template?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -24,6 +24,7 @@ export default async function TemplatesPage({
     <TemplateGallery
       workspaceId={workspace.id}
       apps={apps.map((app) => ({ id: app.id, name: app.name }))}
+      initialTemplateId={params.template}
       templates={templates.map((template) => ({
         id: template.id,
         kind: template.kind,

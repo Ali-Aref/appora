@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
-import { AuthenticationError } from '@/lib/server/errors';
+import { AuthenticationError, AuthorizationError } from '@/lib/server/errors';
 import { findUserById, type SessionUser } from '@/lib/server/services/users';
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -21,6 +21,21 @@ export async function requireUser(): Promise<SessionUser> {
 export async function requireApiUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) throw new AuthenticationError();
+  return user;
+}
+
+/** Platform administration pages redirect signed-in non-admins to the workspace. */
+export async function requireAdmin(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (user.platformRole !== 'admin') redirect('/dashboard');
+  return user;
+}
+
+export async function requireAdminApi(): Promise<SessionUser> {
+  const user = await requireApiUser();
+  if (user.platformRole !== 'admin') {
+    throw new AuthorizationError('Administrator access is required.');
+  }
   return user;
 }
 

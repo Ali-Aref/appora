@@ -31,6 +31,7 @@ export const users = pgTable(
     email: text('email').notNull(),
     name: text('name').notNull(),
     passwordHash: text('password_hash').notNull(),
+    platformRole: text('platform_role').$type<'member' | 'admin'>().notNull().default('member'),
     ...timestamps,
   },
   (table) => [uniqueIndex('users_email_unique').on(table.email)],
@@ -417,6 +418,156 @@ export const schemaMigrations = pgTable('schema_migrations', {
   appliedAt: timestamp('applied_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 });
 
+export type PlatformRole = 'member' | 'admin';
+
+export type AuditMetadata = Record<string, unknown>;
+
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: text('id').primaryKey(),
+    actorId: text('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    actorEmail: text('actor_email'),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id'),
+    summary: text('summary').notNull().default(''),
+    metadata: jsonb('metadata').$type<AuditMetadata>().notNull().default({}),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('audit_events_actor_idx').on(table.actorId),
+    index('audit_events_action_idx').on(table.action),
+    index('audit_events_entity_idx').on(table.entityType, table.entityId),
+    index('audit_events_created_idx').on(table.createdAt),
+  ],
+);
+
+export type StoreSpecVersionStatus = 'draft' | 'published' | 'archived';
+
+export const storeSpecVersions = pgTable(
+  'store_spec_versions',
+  {
+    id: text('id').primaryKey(),
+    storeId: text('store_id').notNull(),
+    version: text('version').notNull(),
+    status: text('status').$type<StoreSpecVersionStatus>().notNull().default('draft'),
+    specification: jsonb('specification').$type<Record<string, unknown>>().notNull(),
+    checksum: text('checksum').notNull(),
+    changelog: text('changelog').notNull().default(''),
+    basedOnVersion: text('based_on_version'),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedBy: text('published_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('store_spec_versions_store_version_unique').on(table.storeId, table.version),
+    index('store_spec_versions_status_idx').on(table.status),
+  ],
+);
+
+export type DeviceAssetVersionStatus = 'draft' | 'published' | 'archived';
+
+export type DeviceAssetMetadata = {
+  name: string;
+  platform: string;
+  family: string;
+  style: string;
+  licensing: {
+    kind: string;
+    license: string;
+    note: string;
+    attributionRequired: boolean;
+  };
+  notes: string;
+};
+
+export const deviceAssetVersions = pgTable(
+  'device_asset_versions',
+  {
+    id: text('id').primaryKey(),
+    frameId: text('frame_id').notNull(),
+    version: integer('version').notNull(),
+    status: text('status').$type<DeviceAssetVersionStatus>().notNull().default('draft'),
+    metadata: jsonb('metadata').$type<DeviceAssetMetadata>().notNull(),
+    basedOnVersion: integer('based_on_version').notNull().default(1),
+    changelog: text('changelog').notNull().default(''),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedBy: text('published_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('device_asset_versions_frame_version_unique').on(table.frameId, table.version),
+    index('device_asset_versions_status_idx').on(table.status),
+  ],
+);
+
+export type PlatformTemplateStatus = 'draft' | 'review' | 'published' | 'archived';
+
+export const platformTemplates = pgTable(
+  'platform_templates',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    category: text('category').notNull().default('productivity'),
+    style: text('style').notNull().default('minimal'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    platforms: jsonb('platforms').$type<string[]>().notNull().default([]),
+    deviceFamilies: jsonb('device_families').$type<string[]>().notNull().default([]),
+    status: text('status').$type<PlatformTemplateStatus>().notNull().default('draft'),
+    currentVersion: integer('current_version').notNull().default(1),
+    license: text('license').notNull().default('original'),
+    sourceBuiltinId: text('source_builtin_id'),
+    previewGeneratedAt: timestamp('preview_generated_at', { withTimezone: true, mode: 'date' }),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('platform_templates_slug_unique').on(table.slug),
+    index('platform_templates_status_idx').on(table.status),
+  ],
+);
+
+export const platformTemplateVersions = pgTable(
+  'platform_template_versions',
+  {
+    id: text('id').primaryKey(),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => platformTemplates.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    document: jsonb('document').$type<DesignDocument>().notNull(),
+    preview: jsonb('preview').$type<Record<string, string>>().notNull().default({}),
+    changelog: text('changelog').notNull().default(''),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('platform_template_versions_template_version_unique').on(
+      table.templateId,
+      table.version,
+    ),
+  ],
+);
+
+export const contentBlocks = pgTable('content_blocks', {
+  key: text('key').primaryKey(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 export type WorkspaceMemberRow = typeof workspaceMembers.$inferSelect;
@@ -434,3 +585,9 @@ export type BrandKitRow = typeof brandKits.$inferSelect;
 export type FontAssetRow = typeof fontAssets.$inferSelect;
 export type ExportJobRow = typeof exportJobs.$inferSelect;
 export type ExportFileRow = typeof exportFiles.$inferSelect;
+export type AuditEventRow = typeof auditEvents.$inferSelect;
+export type StoreSpecVersionRow = typeof storeSpecVersions.$inferSelect;
+export type DeviceAssetVersionRow = typeof deviceAssetVersions.$inferSelect;
+export type PlatformTemplateRow = typeof platformTemplates.$inferSelect;
+export type PlatformTemplateVersionRow = typeof platformTemplateVersions.$inferSelect;
+export type ContentBlockRow = typeof contentBlocks.$inferSelect;

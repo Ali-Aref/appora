@@ -32,14 +32,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DesignDocument } from '@appora/design-document';
 import { TEMPLATE_CATEGORIES, TEMPLATE_STYLES } from '@appora/contracts';
 import { ArtboardThumbnail } from '@/components/studio/artboard-thumbnail';
 
 type GalleryTemplate = {
   id: string;
-  kind: 'builtin' | 'private';
+  kind: 'builtin' | 'private' | 'platform';
   name: string;
   description: string;
   category: string;
@@ -74,10 +74,12 @@ export function TemplateGallery({
   workspaceId,
   templates,
   apps,
+  initialTemplateId,
 }: {
   workspaceId: string;
   templates: GalleryTemplate[];
   apps: AppOption[];
+  initialTemplateId?: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
@@ -132,6 +134,16 @@ export function TemplateGallery({
       });
     }
   }
+
+  const openedInitial = useRef(false);
+  useEffect(() => {
+    if (openedInitial.current || !initialTemplateId) return;
+    const template = templates.find((item) => item.id === initialTemplateId);
+    if (!template) return;
+    openedInitial.current = true;
+    void openPreview(template);
+    // The initial query string is consumed once; later filtering must not reopen it.
+  }, [initialTemplateId, templates]);
 
   async function toggleFavorite(template: GalleryTemplate) {
     const next = !favoriteState[template.id];
@@ -384,7 +396,11 @@ export function TemplateGallery({
                         variant={template.kind === 'builtin' ? 'accent' : 'outline'}
                         className="px-1.5 py-0 text-[9px]"
                       >
-                        {template.kind === 'builtin' ? 'Built-in' : 'Private'}
+                        {template.kind === 'builtin'
+                          ? 'Built-in'
+                          : template.kind === 'platform'
+                            ? 'Platform'
+                            : 'Private'}
                       </Badge>
                     </div>
                     <p className="mt-1.5 line-clamp-2 min-h-8 text-[10px] leading-4 text-[var(--muted-foreground)]">

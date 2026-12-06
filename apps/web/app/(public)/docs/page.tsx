@@ -6,7 +6,8 @@ import Link from 'next/link';
 export const metadata: Metadata = {
   title: 'Documentation',
   description:
-    'Run Appora locally, create a persisted project, render fixtures and review the architecture decisions.',
+    'Run Appora locally, browse the public template gallery and device reference, use the free screenshot tools and review the architecture decisions.',
+  alternates: { canonical: '/docs' },
 };
 
 const commands = [
@@ -27,7 +28,7 @@ export default function DocsPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-14">
       <div className="max-w-3xl">
-        <Badge variant="accent">Sprint 08</Badge>
+        <Badge variant="accent">Sprint 10</Badge>
         <h1 className="mt-4 text-4xl font-semibold tracking-[-0.04em] text-[var(--foreground)]">
           Building Appora in the open
         </h1>
@@ -39,7 +40,9 @@ export default function DocsPage() {
           kits, a tagged asset library, versioned store validation, storefront previews,
           deterministic batch ZIP exports and a localization studio with stable string IDs, RTL
           shaping, localized captures and per-locale exports rendered by the shared browser/worker
-          engine.
+          engine. Sprint 10 adds the public template gallery, device reference, store-size
+          reference, local-only developer tools and a role-protected administration console with
+          versioned specifications and an audit trail.
         </p>
       </div>
 
@@ -101,7 +104,10 @@ export default function DocsPage() {
                 'Responsive layout engine with anchors, relative sizes and text fitting',
                 'Device variants with explicit overrides and reset-to-inherited',
                 'Semantic capture slots with missing-capture warnings',
-                'Fourteen reviewed multi-screen template sets with versioned instantiation',
+                'Forty-two reviewed multi-screen template sets with versioned instantiation',
+                'Public gallery, device frame pages and source-backed store-size reference',
+                'Browser-local dimension, conversion and mockup tools',
+                'Platform administrator roles, versioned store specifications and an audit trail',
                 'Brand kits with token bindings, one-click application and preserved local overrides',
                 'Asset folders, tags, safe SVG rasterization and duplicate detection',
                 'Shared browser/worker canvas renderer and versioned document schema',
@@ -144,6 +150,10 @@ export default function DocsPage() {
               ['ADR-0007', 'Ordered artboards, shared layers and panorama geometry'],
               ['ADR-0008', 'Device presets, responsive layout and variant resolution'],
               ['ADR-0009', 'Immutable templates, token-bound brand kits and safe asset library'],
+              ['ADR-0010', 'Exact store dimensions and deterministic export planning'],
+              ['ADR-0011', 'Localization studio, stable string IDs and RTL resolution'],
+              ['ADR-0012', 'Release history, dependency hashes and local-only projects'],
+              ['ADR-0013', 'Public site, versioned administration and audited support access'],
             ].map(([id, title]) => (
               <div key={id} className="flex gap-3">
                 <Badge variant="outline" className="h-fit shrink-0 font-mono">

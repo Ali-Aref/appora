@@ -609,22 +609,22 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S10-01 — Build polished landing page with real studio imagery, product benefits, template previews, examples, workflow explanation and clear calls to action. No pricing section, subscription CTA or fake testimonials.
-- [ ] S10-02 — Build public template gallery/details, showcases, device frame pages, store size reference and documentation; provide SEO metadata, sitemap, canonical URLs, accessible responsive layouts and optimized previews.
-- [ ] S10-03 — Build the protected admin area inside the Next.js app with role-based administration: template draft/review/publish/archive, preview generation, device asset/version management and licensing metadata.
-- [ ] S10-04 — Add store-specification management with validation, preview, source evidence, versioned publish/rollback and audit logging; avoid editing historical versions in place.
-- [ ] S10-05 — Add user/workspace administration, export job monitoring, support diagnostics, content management and security-sensitive audit events. Admin access to private captures must be explicitly restricted and audited.
-- [ ] S10-06 — Build initial public tools: screenshot dimension validator/resizer, PNG/JPEG converter/compressor and device mockup maker. Reuse shared rendering/specification modules; prefer local image processing.
-- [ ] S10-07 — Finish the template production backlog toward 40–60 sets and verify complete previews, categories, real editable structures and license records.
+- [x] S10-01 — Build polished landing page with real studio imagery, product benefits, template previews, examples, workflow explanation and clear calls to action. No pricing section, subscription CTA or fake testimonials.
+- [x] S10-02 — Build public template gallery/details, showcases, device frame pages, store size reference and documentation; provide SEO metadata, sitemap, canonical URLs, accessible responsive layouts and optimized previews.
+- [x] S10-03 — Build the protected admin area inside the Next.js app with role-based administration: template draft/review/publish/archive, preview generation, device asset/version management and licensing metadata.
+- [x] S10-04 — Add store-specification management with validation, preview, source evidence, versioned publish/rollback and audit logging; avoid editing historical versions in place.
+- [x] S10-05 — Add user/workspace administration, export job monitoring, support diagnostics, content management and security-sensitive audit events. Admin access to private captures must be explicitly restricted and audited.
+- [x] S10-06 — Build initial public tools: screenshot dimension validator/resizer, PNG/JPEG converter/compressor and device mockup maker. Reuse shared rendering/specification modules; prefer local image processing.
+- [x] S10-07 — Finish the template production backlog toward 40–60 sets and verify complete previews, categories, real editable structures and license records.
 
 #### Acceptance tests
 
-- [ ] A new visitor can browse public templates, start a project and produce an export through a coherent onboarding flow.
-- [ ] Public pages work at mobile, tablet and desktop breakpoints, have appropriate metadata and show no broken links or placeholder content.
-- [ ] A non-admin cannot access admin routes or APIs. An administrator can publish a template and new device/spec version; existing projects continue to resolve their pinned versions.
-- [ ] A malformed registry update is rejected before publication; admin changes and rollback are traceable.
-- [ ] Public utilities produce actual validated files; local-only tools do not upload source captures.
-- [ ] Template count and quality are reviewed against the target; any exception is explicitly approved before public release.
+- [x] A new visitor can browse public templates, start a project and produce an export through a coherent onboarding flow.
+- [x] Public pages work at mobile, tablet and desktop breakpoints, have appropriate metadata and show no broken links or placeholder content.
+- [x] A non-admin cannot access admin routes or APIs. An administrator can publish a template and new device/spec version; existing projects continue to resolve their pinned versions.
+- [x] A malformed registry update is rejected before publication; admin changes and rollback are traceable.
+- [x] Public utilities produce actual validated files; local-only tools do not upload source captures.
+- [x] Template count and quality are reviewed against the target; any exception is explicitly approved before public release.
 
 **Sprint demo:** Navigate from landing page to template gallery and editor, run a public validator, publish a new template in admin and verify it becomes available to users.
 

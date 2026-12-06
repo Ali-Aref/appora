@@ -10,9 +10,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI
-    ? [['github'], ['html', { open: 'never' }]]
-    : [['list']],
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL,
     trace: 'retain-on-failure',
@@ -39,6 +37,7 @@ export default defineConfig({
       AUTH_SECRET: process.env.AUTH_SECRET ?? 'appora-e2e-secret-0123456789abcdef',
       APPORA_DATA_DIR: process.env.APPORA_DATA_DIR ?? '.data/e2e',
       APP_URL: baseURL,
+      ADMIN_EMAILS: process.env.ADMIN_EMAILS ?? 'sprint10-admin@example.com',
     },
   },
 });

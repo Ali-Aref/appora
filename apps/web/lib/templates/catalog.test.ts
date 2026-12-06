@@ -9,9 +9,9 @@ import {
 import { validateBuiltinTemplates, validateTemplateDocument } from './validate';
 
 describe('built-in template catalog', () => {
-  it('ships between 12 and 20 distinct multi-screen sets', () => {
-    expect(BUILTIN_TEMPLATES.length).toBeGreaterThanOrEqual(12);
-    expect(BUILTIN_TEMPLATES.length).toBeLessThanOrEqual(20);
+  it('ships between 40 and 60 distinct multi-screen sets', () => {
+    expect(BUILTIN_TEMPLATES.length).toBeGreaterThanOrEqual(40);
+    expect(BUILTIN_TEMPLATES.length).toBeLessThanOrEqual(60);
     for (const template of BUILTIN_TEMPLATES) {
       expect(template.version).toBeGreaterThan(0);
       expect(template.status).toBe('published');

@@ -4,13 +4,17 @@ import { createId } from '@appora/design-document';
 import { users, workspaceMembers, workspaces } from '@appora/database';
 import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
+import { adminEmails } from '../../env';
 import { db } from '../db';
 import { AuthorizationError, ConflictError } from '../errors';
+
+export type PlatformRole = 'member' | 'admin';
 
 export type SessionUser = {
   id: string;
   email: string;
   name: string;
+  platformRole: PlatformRole;
 };
 
 export type WorkspaceSummary = {
@@ -23,7 +27,9 @@ export async function findUserByEmail(email: string): Promise<SessionUser | null
   const database = await db();
   const rows = await database.select().from(users).where(eq(users.email, email)).limit(1);
   const row = rows[0];
-  return row ? { id: row.id, email: row.email, name: row.name } : null;
+  return row
+    ? { id: row.id, email: row.email, name: row.name, platformRole: row.platformRole }
+    : null;
 }
 
 export async function findUserWithPassword(
@@ -33,7 +39,13 @@ export async function findUserWithPassword(
   const rows = await database.select().from(users).where(eq(users.email, email)).limit(1);
   const row = rows[0];
   return row
-    ? { id: row.id, email: row.email, name: row.name, passwordHash: row.passwordHash }
+    ? {
+        id: row.id,
+        email: row.email,
+        name: row.name,
+        platformRole: row.platformRole,
+        passwordHash: row.passwordHash,
+      }
     : null;
 }
 
@@ -41,7 +53,9 @@ export async function findUserById(id: string): Promise<SessionUser | null> {
   const database = await db();
   const rows = await database.select().from(users).where(eq(users.id, id)).limit(1);
   const row = rows[0];
-  return row ? { id: row.id, email: row.email, name: row.name } : null;
+  return row
+    ? { id: row.id, email: row.email, name: row.name, platformRole: row.platformRole }
+    : null;
 }
 
 export async function createUserWithWorkspace(input: {
@@ -60,6 +74,9 @@ export async function createUserWithWorkspace(input: {
   const passwordHash = await bcrypt.hash(input.password, 12);
   const firstName = input.name.trim().split(/\s+/)[0] ?? input.name;
   const workspaceName = `${firstName}'s workspace`.slice(0, 80);
+  const platformRole: PlatformRole = adminEmails.has(input.email.toLowerCase())
+    ? 'admin'
+    : 'member';
 
   try {
     await database.transaction(async (tx) => {
@@ -68,6 +85,7 @@ export async function createUserWithWorkspace(input: {
         email: input.email,
         name: input.name,
         passwordHash,
+        platformRole,
       });
       await tx.insert(workspaces).values({
         id: workspaceId,
@@ -88,7 +106,7 @@ export async function createUserWithWorkspace(input: {
   }
 
   return {
-    user: { id: userId, email: input.email, name: input.name },
+    user: { id: userId, email: input.email, name: input.name, platformRole },
     workspace: { id: workspaceId, name: workspaceName, role: 'owner' },
   };
 }
@@ -125,4 +143,62 @@ export async function requireWorkspaceMembership(
     throw new AuthorizationError('Workspace not found or you do not have access.');
   }
   return membership;
+}
+
+export type AdminUserSummary = {
+  id: string;
+  name: string;
+  email: string;
+  platformRole: PlatformRole;
+  createdAt: Date;
+  workspaceCount: number;
+};
+
+export async function isPlatformAdmin(userId: string): Promise<boolean> {
+  const user = await findUserById(userId);
+  return user?.platformRole === 'admin';
+}
+
+export async function listUsersForAdmin(): Promise<AdminUserSummary[]> {
+  const database = await db();
+  const rows = await database
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      platformRole: users.platformRole,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .orderBy(users.createdAt);
+  const memberships = await database
+    .select({ userId: workspaceMembers.userId })
+    .from(workspaceMembers);
+  const counts = new Map<string, number>();
+  for (const membership of memberships) {
+    counts.set(membership.userId, (counts.get(membership.userId) ?? 0) + 1);
+  }
+  return rows.map((row) => ({
+    ...row,
+    workspaceCount: counts.get(row.id) ?? 0,
+  }));
+}
+
+export async function updatePlatformRole(input: {
+  actorId: string;
+  userId: string;
+  platformRole: PlatformRole;
+}): Promise<SessionUser> {
+  if (input.actorId === input.userId && input.platformRole !== 'admin') {
+    throw new ConflictError('You cannot remove your own administrator role.');
+  }
+  const database = await db();
+  const rows = await database
+    .update(users)
+    .set({ platformRole: input.platformRole, updatedAt: new Date() })
+    .where(eq(users.id, input.userId))
+    .returning();
+  const row = rows[0];
+  if (!row) throw new AuthorizationError('User not found.');
+  return { id: row.id, email: row.email, name: row.name, platformRole: row.platformRole };
 }
