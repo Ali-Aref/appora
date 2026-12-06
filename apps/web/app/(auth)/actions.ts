@@ -2,7 +2,10 @@
 
 import { signInSchema, signUpSchema } from '@appora/contracts';
 import { AuthError } from 'next-auth';
+import { headers } from 'next/headers';
 import { auth, signIn, signOut } from '@/lib/auth';
+import { env } from '@/lib/env';
+import { checkRateLimit, clientAddress } from '@/lib/server/rate-limit';
 import { createUserWithWorkspace } from '@/lib/server/services/users';
 
 export type AuthActionState = {
@@ -38,6 +41,15 @@ export async function signInAction(
       fieldErrors: parsed.error.flatten().fieldErrors,
     };
   }
+  const address = clientAddress(await headers());
+  const limit = checkRateLimit({
+    key: `auth:sign-in:${address}:${parsed.data.email}`,
+    limit: env.APPORA_AUTH_RATE_LIMIT,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return { error: `Too many sign-in attempts. Try again in ${limit.retryAfterSeconds} seconds.` };
+  }
   try {
     await signIn('credentials', {
       email: parsed.data.email,
@@ -66,6 +78,17 @@ export async function signUpAction(
     return {
       error: 'Check the highlighted fields.',
       fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+  const address = clientAddress(await headers());
+  const limit = checkRateLimit({
+    key: `auth:sign-up:${address}`,
+    limit: Math.max(1, Math.min(10, env.APPORA_AUTH_RATE_LIMIT)),
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return {
+      error: `Too many account creation attempts. Try again in ${limit.retryAfterSeconds} seconds.`,
     };
   }
   try {

@@ -1,13 +1,17 @@
-import type {
-  Artboard,
-  DesignDocument,
-  DeviceLayer,
-  GroupLayer,
-  ImageLayer,
-  Layer,
-  Paint,
-  ShapeLayer,
-  TextLayer,
+import {
+  findLayer,
+  type Artboard,
+  type CalloutLayer,
+  type DesignDocument,
+  type DeviceLayer,
+  type GroupLayer,
+  type ImageFilters,
+  type ImageLayer,
+  type Layer,
+  type Paint,
+  type Redaction,
+  type ShapeLayer,
+  type TextLayer,
 } from '@appora/design-document';
 import {
   DeviceFrameError,
@@ -70,6 +74,7 @@ function layerSize(layer: Layer): { width: number; height: number } {
   switch (layer.type) {
     case 'shape':
     case 'image':
+    case 'callout':
       return { width: layer.width, height: layer.height };
     case 'text':
       return {
@@ -89,12 +94,78 @@ function layerSize(layer: Layer): { width: number; height: number } {
   }
 }
 
+function createScratchCanvas(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | null {
+  const canvasOwner = (ctx as { canvas?: HTMLCanvasElement }).canvas;
+  const documentRef = canvasOwner?.ownerDocument ?? globalThis.document;
+  if (!documentRef?.createElement) return null;
+  const canvas = documentRef.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const context = canvas.getContext('2d');
+  return context ? { canvas, context } : null;
+}
+
+function patternTile(ctx: CanvasRenderingContext2D, paint: Extract<Paint, { type: 'pattern' }>) {
+  const size = Math.ceil(paint.spacing);
+  const scratch = createScratchCanvas(ctx, size, size);
+  if (!scratch) return paint.background;
+  const { canvas, context } = scratch;
+  context.fillStyle = paint.background;
+  context.fillRect(0, 0, size, size);
+  context.save();
+  context.globalAlpha = paint.opacity;
+  context.strokeStyle = paint.color;
+  context.fillStyle = paint.color;
+  context.lineWidth = paint.thickness;
+  const step = Math.max(paint.size, paint.spacing / 2);
+  if (paint.kind === 'dots') {
+    for (let y = step / 2; y < size; y += step) {
+      for (let x = step / 2; x < size; x += step) {
+        context.beginPath();
+        context.arc(x, y, paint.size / 2, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+  } else if (paint.kind === 'grid') {
+    for (let offset = 0; offset <= size; offset += step) {
+      context.beginPath();
+      context.moveTo(offset, 0);
+      context.lineTo(offset, size);
+      context.moveTo(0, offset);
+      context.lineTo(size, offset);
+      context.stroke();
+    }
+  } else if (paint.kind === 'diagonal') {
+    for (let offset = -size; offset <= size * 2; offset += step) {
+      context.beginPath();
+      context.moveTo(offset, 0);
+      context.lineTo(offset - size, size);
+      context.stroke();
+    }
+  } else {
+    for (let offset = 0; offset <= size; offset += step) {
+      context.beginPath();
+      context.moveTo(offset - size, 0);
+      context.lineTo(offset, size);
+      context.moveTo(offset, 0);
+      context.lineTo(offset - size, size);
+      context.stroke();
+    }
+  }
+  context.restore();
+  return context.createPattern(canvas, 'repeat') ?? paint.background;
+}
+
 function resolvePaint(
   ctx: CanvasRenderingContext2D,
   paint: Paint,
   width: number,
   height: number,
-): string | CanvasGradient {
+): string | CanvasGradient | CanvasPattern {
   switch (paint.type) {
     case 'solid':
       return paint.color;
@@ -124,8 +195,134 @@ function resolvePaint(
       }
       return gradient;
     }
+    case 'mesh-gradient': {
+      const resolution = 512;
+      const scratch = createScratchCanvas(ctx, resolution, resolution);
+      if (!scratch) return paint.background;
+      const { canvas, context } = scratch;
+      context.fillStyle = paint.background;
+      context.fillRect(0, 0, resolution, resolution);
+      for (const point of paint.points) {
+        const gradient = context.createRadialGradient(
+          point.x * resolution,
+          point.y * resolution,
+          0,
+          point.x * resolution,
+          point.y * resolution,
+          point.radius * resolution,
+        );
+        gradient.addColorStop(0, point.color);
+        gradient.addColorStop(1, 'rgba(0,0,0,0)');
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, resolution, resolution);
+      }
+      const pattern = ctx.createPattern(canvas, 'no-repeat');
+      if (!pattern) return paint.background;
+      const scaleX = width / resolution;
+      const scaleY = height / resolution;
+      if (typeof pattern.setTransform === 'function') {
+        pattern.setTransform(new DOMMatrix([scaleX, 0, 0, scaleY, 0, 0]));
+      }
+      return pattern;
+    }
+    case 'pattern':
+      return patternTile(ctx, paint);
     default:
       throw new Error(`Unsupported paint type: ${(paint as { type?: string }).type ?? 'unknown'}`);
+  }
+}
+
+function filterString(filters: ImageFilters | undefined): string | undefined {
+  if (!filters) return undefined;
+  const parts: string[] = [];
+  if (filters.brightness !== 1) parts.push(`brightness(${filters.brightness})`);
+  if (filters.contrast !== 1) parts.push(`contrast(${filters.contrast})`);
+  if (filters.saturate !== 1) parts.push(`saturate(${filters.saturate})`);
+  if (filters.blur > 0) parts.push(`blur(${filters.blur}px)`);
+  if (filters.grayscale > 0) parts.push(`grayscale(${filters.grayscale})`);
+  if (filters.sepia > 0) parts.push(`sepia(${filters.sepia})`);
+  if (filters.hueRotate !== 0) parts.push(`hue-rotate(${filters.hueRotate}deg)`);
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+type ImageFit = ReturnType<typeof fitImage>;
+
+/**
+ * Applies redactions to the derivative pixels. Source assets are never mutated;
+ * each redaction is rendered into the output (and therefore the export).
+ */
+function drawRedactions(
+  ctx: CanvasRenderingContext2D,
+  redactions: readonly Redaction[],
+  asset: RenderAsset,
+  fit: ImageFit,
+  destX: number,
+  destY: number,
+): void {
+  for (const redaction of redactions) {
+    const rx = destX + redaction.x * fit.dw;
+    const ry = destY + redaction.y * fit.dh;
+    const rw = Math.max(1, redaction.width * fit.dw);
+    const rh = Math.max(1, redaction.height * fit.dh);
+    const sx = fit.sx + redaction.x * fit.sw;
+    const sy = fit.sy + redaction.y * fit.sh;
+    const sw = Math.max(1, redaction.width * fit.sw);
+    const sh = Math.max(1, redaction.height * fit.sh);
+
+    ctx.save();
+    ctx.beginPath();
+    if (redaction.radius > 0) {
+      roundedRectPath(ctx, rx, ry, rw, rh, redaction.radius);
+    } else {
+      ctx.rect(rx, ry, rw, rh);
+    }
+    ctx.clip();
+    if (redaction.mode === 'solid') {
+      ctx.fillStyle = redaction.color;
+      ctx.fillRect(rx, ry, rw, rh);
+    } else if (redaction.mode === 'blur') {
+      ctx.filter = `blur(${redaction.strength}px)`;
+      ctx.drawImage(asset.source, sx, sy, sw, sh, rx, ry, rw, rh);
+      ctx.filter = 'none';
+    } else {
+      const block = Math.max(1, Math.round(redaction.strength));
+      const scratch = createScratchCanvas(
+        ctx,
+        Math.max(1, Math.round(rw / block)),
+        Math.max(1, Math.round(rh / block)),
+      );
+      if (scratch) {
+        scratch.context.imageSmoothingEnabled = false;
+        scratch.context.drawImage(
+          asset.source,
+          sx,
+          sy,
+          sw,
+          sh,
+          0,
+          0,
+          scratch.canvas.width,
+          scratch.canvas.height,
+        );
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          scratch.canvas,
+          0,
+          0,
+          scratch.canvas.width,
+          scratch.canvas.height,
+          rx,
+          ry,
+          rw,
+          rh,
+        );
+        ctx.imageSmoothingEnabled = true;
+      } else {
+        ctx.fillStyle = redaction.color;
+        ctx.fillRect(rx, ry, rw, rh);
+      }
+    }
+    ctx.restore();
   }
 }
 
@@ -143,6 +340,18 @@ function applyLayerTransform(
   ctx.translate(centerX, centerY);
   ctx.rotate((transform.rotation * Math.PI) / 180);
   ctx.scale(transform.scaleX, transform.scaleY);
+  if (layer.type === 'device' && layer.perspective) {
+    const perspective = layer.perspective;
+    const radX = (perspective.rotateX * Math.PI) / 180;
+    const radY = (perspective.rotateY * Math.PI) / 180;
+    const radZ = (perspective.rotateZ * Math.PI) / 180;
+    ctx.rotate(radZ);
+    const sx = Math.max(0.2, Math.cos(radY));
+    const sy = Math.max(0.2, Math.cos(radX));
+    const skewX = Math.sin(radY) * 0.35;
+    const skewY = Math.sin(radX) * 0.2;
+    if (typeof ctx.transform === 'function') ctx.transform(sx, skewY, skewX, sy, 0, 0);
+  }
   ctx.translate(-centerX, -centerY);
 }
 
@@ -494,8 +703,14 @@ function drawImageLayer(
   }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
+  const filter = filterString(layer.filters);
+  if (filter) ctx.filter = filter;
   const fit = fitImage(asset.width, asset.height, layer.width, layer.height, layer.fit, layer.crop);
   ctx.drawImage(asset.source, fit.sx, fit.sy, fit.sw, fit.sh, fit.dx, fit.dy, fit.dw, fit.dh);
+  ctx.filter = 'none';
+  if (layer.redactions && layer.redactions.length > 0) {
+    drawRedactions(ctx, layer.redactions, asset, fit, fit.dx, fit.dy);
+  }
   ctx.restore();
 }
 
@@ -600,6 +815,8 @@ function drawDevice(ctx: CanvasRenderingContext2D, layer: DeviceLayer, assets: R
   const fit = fitImage(capture.width, capture.height, screenW, screenH, layer.fit);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
+  const filter = filterString(layer.filters);
+  if (filter) ctx.filter = filter;
   ctx.drawImage(
     capture.source,
     fit.sx,
@@ -611,6 +828,10 @@ function drawDevice(ctx: CanvasRenderingContext2D, layer: DeviceLayer, assets: R
     fit.dw,
     fit.dh,
   );
+  ctx.filter = 'none';
+  if (layer.redactions && layer.redactions.length > 0) {
+    drawRedactions(ctx, layer.redactions, capture, fit, screenX + fit.dx, screenY + fit.dy);
+  }
 
   // Subtle glass reflection, clipped to the screen.
   const reflection = ctx.createLinearGradient(
@@ -667,6 +888,141 @@ function drawDevice(ctx: CanvasRenderingContext2D, layer: DeviceLayer, assets: R
   }
 
   ctx.restore();
+}
+
+function sourceAssetFor(
+  document: DesignDocument,
+  layer: CalloutLayer,
+  assets: RenderAssets,
+): { asset: RenderAsset; sourceLayer?: Layer } | null {
+  const sourceLayer = layer.sourceLayerId ? findLayer(document, layer.sourceLayerId) : undefined;
+  let assetId = layer.sourceAssetId;
+  if (sourceLayer?.type === 'image') assetId = sourceLayer.assetId;
+  if (sourceLayer?.type === 'device') assetId = sourceLayer.captureAssetId;
+  if (!assetId) return null;
+  const asset = assets.get(assetId);
+  return asset ? { asset, sourceLayer } : null;
+}
+
+function drawCallout(
+  ctx: CanvasRenderingContext2D,
+  document: DesignDocument,
+  layer: CalloutLayer,
+  assets: RenderAssets,
+): void {
+  const source = sourceAssetFor(document, layer, assets);
+  if (!source) {
+    throw new RenderError(
+      'ASSET_MISSING',
+      `Callout layer "${layer.name}" has no source capture or image asset.`,
+    );
+  }
+  const { asset, sourceLayer } = source;
+  const anchorX = sourceLayer ? sourceLayer.transform.x + layerSize(sourceLayer).width / 2 : 0;
+  const anchorY = sourceLayer ? sourceLayer.transform.y + layerSize(sourceLayer).height / 2 : 0;
+
+  ctx.save();
+  if (layer.showConnector) {
+    ctx.strokeStyle = layer.connectorColor;
+    ctx.lineWidth = Math.max(2, layer.borderWidth * 0.35);
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(layer.width / 2, layer.height / 2);
+    ctx.lineTo(anchorX, anchorY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (layer.shape === 'circle') {
+    ellipsePath(ctx, layer.width, layer.height);
+  } else if (layer.shape === 'rounded') {
+    roundedRectPath(ctx, 0, 0, layer.width, layer.height, layer.cornerRadius);
+  } else {
+    ctx.beginPath();
+    ctx.rect(0, 0, layer.width, layer.height);
+  }
+  ctx.clip();
+  ctx.fillStyle = '#0B1020';
+  ctx.fillRect(0, 0, layer.width, layer.height);
+  const sourceFilters =
+    sourceLayer && (sourceLayer.type === 'image' || sourceLayer.type === 'device')
+      ? sourceLayer.filters
+      : undefined;
+  const filter = [filterString(sourceFilters), filterString(layer.filters)]
+    .filter(Boolean)
+    .join(' ');
+  if (filter) ctx.filter = filter;
+  const targetAspect = layer.width / layer.height;
+  let sw = asset.width / layer.zoom;
+  let sh = asset.height / layer.zoom;
+  if (sw / sh > targetAspect) sw = sh * targetAspect;
+  else sh = sw / targetAspect;
+  const sx = Math.max(0, (asset.width - sw) / 2);
+  const sy = Math.max(0, (asset.height - sh) / 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(asset.source, sx, sy, sw, sh, 0, 0, layer.width, layer.height);
+  ctx.filter = 'none';
+  const sourceRedactions =
+    sourceLayer && (sourceLayer.type === 'image' || sourceLayer.type === 'device')
+      ? sourceLayer.redactions
+      : undefined;
+  if (sourceRedactions && sourceRedactions.length > 0) {
+    // Redactions are normalised to the full source asset. Map the full asset into
+    // the callout so a magnified crop cannot reveal a redacted region.
+    drawRedactions(
+      ctx,
+      sourceRedactions,
+      asset,
+      {
+        sx: 0,
+        sy: 0,
+        sw: asset.width,
+        sh: asset.height,
+        dx: (-sx * layer.width) / sw,
+        dy: (-sy * layer.height) / sh,
+        dw: (asset.width * layer.width) / sw,
+        dh: (asset.height * layer.height) / sh,
+      },
+      0,
+      0,
+    );
+  }
+  ctx.restore();
+
+  if (layer.borderWidth > 0) {
+    ctx.save();
+    ctx.strokeStyle = layer.borderColor;
+    ctx.lineWidth = layer.borderWidth;
+    if (layer.shape === 'circle') {
+      ellipsePath(ctx, layer.width, layer.height);
+    } else if (layer.shape === 'rounded') {
+      roundedRectPath(ctx, 0, 0, layer.width, layer.height, layer.cornerRadius);
+    } else {
+      ctx.beginPath();
+      ctx.rect(0, 0, layer.width, layer.height);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (layer.label) {
+    ctx.save();
+    ctx.font = `600 ${Math.max(12, layer.height * 0.08)}px "Inter", system-ui, sans-serif`;
+    const metrics = ctx.measureText(layer.label);
+    const padding = Math.max(8, layer.height * 0.04);
+    const boxW = metrics.width + padding * 2;
+    const boxH = Math.max(24, layer.height * 0.12);
+    const boxX = (layer.width - boxW) / 2;
+    const boxY = layer.height - boxH - padding;
+    roundedRectPath(ctx, boxX, boxY, boxW, boxH, boxH / 2);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(layer.label, layer.width / 2, boxY + boxH / 2);
+    ctx.restore();
+  }
 }
 
 function drawGroup(
@@ -746,6 +1102,23 @@ function drawLayer(
           warnings.push({ code: 'MISSING_ASSET', layerId: layer.id, message: error.message });
           ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
           ctx.fillRect(0, 0, size.width, size.height);
+        } else {
+          throw error;
+        }
+      }
+      break;
+    case 'callout':
+      try {
+        drawCallout(ctx, document, layer, assets);
+      } catch (error) {
+        if (
+          missingAsset === 'warn' &&
+          error instanceof RenderError &&
+          error.code === 'ASSET_MISSING'
+        ) {
+          warnings.push({ code: 'MISSING_ASSET', layerId: layer.id, message: error.message });
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+          ctx.fillRect(0, 0, layer.width, layer.height);
         } else {
           throw error;
         }

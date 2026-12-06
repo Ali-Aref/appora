@@ -4,6 +4,7 @@ import {
   type DesignDocument,
   type Layer,
   type LocalizationConfig,
+  type Paint,
   type ShapeLayer,
   type TextLayer,
 } from './schema';
@@ -39,6 +40,38 @@ export function radialGradient(
   stops: { offset: number; color: string }[],
 ) {
   return { type: 'radial-gradient' as const, center, radius, stops };
+}
+
+export function meshGradient(
+  background: string,
+  points: { x: number; y: number; color: string; radius?: number }[],
+): Paint {
+  return {
+    type: 'mesh-gradient',
+    background,
+    points: points.map((point) => ({ ...point, radius: point.radius ?? 0.6 })),
+  };
+}
+
+export function patternPaint(input: {
+  kind: 'dots' | 'grid' | 'diagonal' | 'cross';
+  background: string;
+  color: string;
+  size?: number;
+  spacing?: number;
+  thickness?: number;
+  opacity?: number;
+}): Paint {
+  return {
+    type: 'pattern',
+    kind: input.kind,
+    background: input.background,
+    color: input.color,
+    size: input.size ?? 12,
+    spacing: input.spacing ?? 48,
+    thickness: input.thickness ?? 2,
+    opacity: input.opacity ?? 0.4,
+  };
 }
 
 export function walkLayers(
@@ -99,11 +132,13 @@ export function collectAssetIds(document: DesignDocument): string[] {
   walkLayers(document.sharedLayers, (layer) => {
     if (layer.type === 'image') ids.add(layer.assetId);
     if (layer.type === 'device') ids.add(layer.captureAssetId);
+    if (layer.type === 'callout' && layer.sourceAssetId) ids.add(layer.sourceAssetId);
   });
   for (const artboard of document.artboards) {
     walkLayers(artboard.layers, (layer) => {
       if (layer.type === 'image') ids.add(layer.assetId);
       if (layer.type === 'device') ids.add(layer.captureAssetId);
+      if (layer.type === 'callout' && layer.sourceAssetId) ids.add(layer.sourceAssetId);
     });
   }
   for (const slot of document.captureSlots) {

@@ -48,8 +48,19 @@ const BUILTIN_FONT_FAMILIES = new Set([
 const SEVERITY_ORDER: Record<ExportSeverity, number> = { blocker: 0, warning: 1, note: 2 };
 
 export function paintHasAlpha(paint: Paint): boolean {
-  if (paint.type === 'solid') return colorHasAlpha(paint.color);
-  return paint.stops.some((stop) => colorHasAlpha(stop.color));
+  switch (paint.type) {
+    case 'solid':
+      return colorHasAlpha(paint.color);
+    case 'mesh-gradient':
+      return (
+        colorHasAlpha(paint.background) || paint.points.some((point) => colorHasAlpha(point.color))
+      );
+    case 'pattern':
+      return colorHasAlpha(paint.background) || colorHasAlpha(paint.color);
+    case 'linear-gradient':
+    case 'radial-gradient':
+      return paint.stops.some((stop) => colorHasAlpha(stop.color));
+  }
 }
 
 export function colorHasAlpha(color: string): boolean {

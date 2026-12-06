@@ -32,6 +32,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  ScanEye,
   Square,
   Trash2,
   Type,
@@ -48,6 +49,7 @@ const icons = {
   shape: Square,
   image: ImageIcon,
   device: Frame,
+  callout: ScanEye,
   group: Layers3,
 } as const;
 

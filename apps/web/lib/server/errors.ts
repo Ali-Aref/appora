@@ -4,13 +4,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details?: unknown;
+  readonly headers?: Record<string, string>;
 
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+    headers?: Record<string, string>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.headers = headers;
   }
 }
 
@@ -41,5 +49,21 @@ export class ConflictError extends ApiError {
 export class PayloadTooLargeError extends ApiError {
   constructor(message = 'The uploaded file is too large.') {
     super(413, 'PAYLOAD_TOO_LARGE', message);
+  }
+}
+
+export class RateLimitError extends ApiError {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number, message = 'Too many requests. Try again shortly.') {
+    const retry = Math.max(1, Math.ceil(retryAfterSeconds));
+    super(
+      429,
+      'RATE_LIMITED',
+      message,
+      { retryAfterSeconds: retry },
+      { 'Retry-After': String(retry) },
+    );
+    this.retryAfterSeconds = retry;
   }
 }

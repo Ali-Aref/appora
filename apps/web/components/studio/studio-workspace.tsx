@@ -10,6 +10,7 @@ import { StudioInspector } from './studio-inspector';
 import { StudioPresentation } from './studio-presentation';
 import { StudioLeftRail } from './studio-left-rail';
 import { StudioTopbar } from './studio-topbar';
+import { BrowserSupportNotice } from '@/components/browser-support-notice';
 import { useStudio, useStudioStore } from './studio-provider';
 
 export function StudioWorkspace() {
@@ -152,6 +153,7 @@ export function StudioWorkspace() {
 }`}</style>
       ))}
       <StudioTopbar />
+      <BrowserSupportNotice />
       {draftAvailable ? (
         <div
           role="status"

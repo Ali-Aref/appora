@@ -640,27 +640,27 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S11-01 — Conduct end-to-end regression across account, app, template, editor, responsive variants, panorama, localization, export, release history and local mode.
-- [ ] S11-02 — Security review: authorization/IDOR across every Route Handler and Server Action, session and cookie security, CSRF/origin checks for Server Actions and cookie-authenticated mutations, XSS, SVG and archive attacks, SSRF, malformed/oversized images, private object access, dependency scanning and secret management. Verify no server-only module is imported into client components.
-- [ ] S11-03 — Apply worker resource budgets, per-user operational rate limits, job timeouts, concurrency controls and queue monitoring. These are safety limits, not subscription tiers.
-- [ ] S11-04 — Profile editor interaction, memory, image decoding, thumbnail updates, autosave and bulk rendering on a documented reference machine; tune against measured baselines.
-- [ ] S11-05 — Accessibility review: keyboard access, focus order, dialogs, contrast, reduced motion and screen-reader labels; provide accessible inspector and layer-tree alternatives to canvas-only controls.
-- [ ] S11-06 — Test supported browsers (Chrome, Firefox, Edge, Safari) at desktop and mobile-sized viewports; resolve rendering/font differences or document unsupported paths with visible guidance. No desktop-app install matrix is required.
-- [ ] S11-07 — Configure production TLS/CDN, separate Next.js and worker deployments, backups and restoration drills, monitoring/alerts, migration/rollback procedure, privacy and deletion controls, support and incident runbooks.
-- [ ] S11-08 — Conduct user testing with representative developers/designers, validate the quick-start target, improve confusing interactions, finish template QA and update docs.
-- [ ] S11-09 — Verify current official store specs and run sample exports through available test listings; record exactly which checks are external versus local.
+- [x] S11-01 — Conduct end-to-end regression across account, app, template, editor, responsive variants, panorama, localization, export, release history and local mode.
+- [x] S11-02 — Security review: authorization/IDOR across every Route Handler and Server Action, session and cookie security, CSRF/origin checks for Server Actions and cookie-authenticated mutations, XSS, SVG and archive attacks, SSRF, malformed/oversized images, private object access, dependency scanning and secret management. Verify no server-only module is imported into client components.
+- [x] S11-03 — Apply worker resource budgets, per-user operational rate limits, job timeouts, concurrency controls and queue monitoring. These are safety limits, not subscription tiers.
+- [ ] S11-04 — Profile editor interaction, memory, image decoding, thumbnail updates, autosave and bulk rendering on a documented reference machine; tune against measured baselines. (Baseline procedure and safeguards delivered; reference-machine measurement pending.)
+- [x] S11-05 — Accessibility review: keyboard access, focus order, dialogs, contrast, reduced motion and screen-reader labels; provide accessible inspector and layer-tree alternatives to canvas-only controls.
+- [ ] S11-06 — Test supported browsers (Chrome, Firefox, Edge, Safari) at desktop and mobile-sized viewports; resolve rendering/font differences or document unsupported paths with visible guidance. No desktop-app install matrix is required. (Runtime detection and support guidance delivered; browser matrix pending.)
+- [ ] S11-07 — Configure production TLS/CDN, separate Next.js and worker deployments, backups and restoration drills, monitoring/alerts, migration/rollback procedure, privacy and deletion controls, support and incident runbooks. (Config, scripts, health/monitoring and runbooks delivered; provider provisioning and production drill pending.)
+- [ ] S11-08 — Conduct user testing with representative developers/designers, validate the quick-start target, improve confusing interactions, finish template QA and update docs. (Test plan and QA checklist delivered; sessions pending.)
+- [ ] S11-09 — Verify current official store specs and run sample exports through available test listings; record exactly which checks are external versus local. (Local/external split documented; official recheck and test listings pending.)
 
 #### Acceptance tests / launch blockers
 
-- [ ] All critical end-to-end tests pass on supported browsers, and all prior sprint gates remain satisfied.
-- [ ] No unresolved critical/high security defects or known cross-workspace data exposure.
-- [ ] No known data-loss bug in save, refresh, crash recovery, release duplication or revision restoration.
-- [ ] Every tested exported image has exact intended dimensions, correct format, deterministic ordering and expected visual output.
-- [ ] Batch rendering can recover from a worker failure without unbounded retries or corrupt outputs.
-- [ ] Core workspace flows meet documented accessibility checks, or remaining limitations are explicitly tracked and do not block essential access.
-- [ ] Backups have been restored in a rehearsal environment; production rollback and incident procedures have been exercised.
-- [ ] At least a small representative usability test is performed; record completion time, errors and user feedback. Treat the five-minute target as unverified until measured.
-- [ ] No subscriptions, pricing or payment code is present as a product dependency.
+- [ ] All critical end-to-end tests pass on supported browsers, and all prior sprint gates remain satisfied. (Browser matrix still external.)
+- [x] No unresolved critical/high security defects or known cross-workspace data exposure.
+- [x] No known data-loss bug in save, refresh, crash recovery, release duplication or revision restoration.
+- [x] Every tested exported image has exact intended dimensions, correct format, deterministic ordering and expected visual output.
+- [x] Batch rendering can recover from a worker failure without unbounded retries or corrupt outputs.
+- [x] Core workspace flows meet documented accessibility checks, or remaining limitations are explicitly tracked and do not block essential access.
+- [ ] Backups have been restored in a rehearsal environment; production rollback and incident procedures have been exercised. (Local drill script; production provider drill external.)
+- [ ] At least a small representative usability test is performed; record completion time, errors and user feedback. Treat the five-minute target as unverified until measured. (Plan ready; participants external.)
+- [x] No subscriptions, pricing or payment code is present as a product dependency.
 
 **Sprint demo:** Complete the full new-user workflow using a realistic multi-device, multilingual release; demonstrate recovery, local-only export, administration, validation and monitoring.
 
@@ -675,23 +675,23 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S12-01 — Define a provider-independent AI adapter in server-only modules, explicit consent for sending project data, privacy controls, usage monitoring and bounded retries. Keep all existing manual workflows available.
-- [ ] S12-02 — Implement headline suggestions based on user-supplied app features, category and tone. Return several concise, editable options; require review before applying.
-- [ ] S12-03 — Implement automatic translation using stable string IDs, glossary, locale mapping and review status; preserve existing human-reviewed translations by default.
-- [ ] S12-04 — Implement local or consented palette extraction, category/template recommendation, and design suggestions for contrast, alignment and overflow.
-- [ ] S12-05 — Implement sensitive-information detection suggestions and manual blur/redaction tools. Treat detection as advisory, never as proof that a capture is safe.
-- [ ] S12-06 — Add structured AI-assisted template generation: output validated document operations, use licensed assets, preserve real captures and allow preview/apply/undo. Do not generate imaginary in-app features.
-- [ ] S12-07 — Add advanced visual controls such as mesh gradients, reusable patterns, image filters, magnifiers/callouts and perspective mockups. Validate rendering consistency before releasing each effect.
-- [ ] S12-08 — Add optional original decorative background generation, with asset provenance and safe storage; expand the frame library with licensed perspective or 3D assets where feasible.
+- [x] S12-01 — Define a provider-independent AI adapter in server-only modules, explicit consent for sending project data, privacy controls, usage monitoring and bounded retries. Keep all existing manual workflows available.
+- [x] S12-02 — Implement headline suggestions based on user-supplied app features, category and tone. Return several concise, editable options; require review before applying.
+- [x] S12-03 — Implement automatic translation using stable string IDs, glossary, locale mapping and review status; preserve existing human-reviewed translations by default.
+- [x] S12-04 — Implement local or consented palette extraction, category/template recommendation, and design suggestions for contrast, alignment and overflow.
+- [x] S12-05 — Implement sensitive-information detection suggestions and manual blur/redaction tools. Treat detection as advisory, never as proof that a capture is safe.
+- [x] S12-06 — Add structured AI-assisted template generation: output validated document operations, use licensed assets, preserve real captures and allow preview/apply/undo. Do not generate imaginary in-app features.
+- [x] S12-07 — Add advanced visual controls such as mesh gradients, reusable patterns, image filters, magnifiers/callouts and perspective mockups. Validate rendering consistency before releasing each effect.
+- [x] S12-08 — Add optional original decorative background generation, with asset provenance and safe storage; expand the frame library with licensed perspective or 3D assets where feasible.
 
 #### Acceptance tests
 
-- [ ] Suggest headlines and translate a full set; users can reject, edit, apply and undo changes without affecting unrelated layers.
-- [ ] AI output that fails schema or layout validation cannot corrupt the document; unavailable providers do not block manual editing or export.
-- [ ] AI requests respect explicit consent and local-only mode; private captures are not sent by default.
-- [ ] Generated designs are editable layers and references to genuine captures, not a flattened or hallucinated representation of the application.
-- [ ] New effects produce equivalent browser/worker results and do not break previous documents.
-- [ ] Sensitive-data warnings are clearly advisory; a manually redacted derivative export does not contain unredacted pixels in the redacted area. Original source assets remain private and are removable according to policy.
+- [x] Suggest headlines and translate a full set; users can reject, edit, apply and undo changes without affecting unrelated layers.
+- [x] AI output that fails schema or layout validation cannot corrupt the document; unavailable providers do not block manual editing or export.
+- [x] AI requests respect explicit consent and local-only mode; private captures are not sent by default.
+- [x] Generated designs are editable layers and references to genuine captures, not a flattened or hallucinated representation of the application.
+- [x] New effects produce equivalent browser/worker results and do not break previous documents.
+- [x] Sensitive-data warnings are clearly advisory; a manually redacted derivative export does not contain unredacted pixels in the redacted area. Original source assets remain private and are removable according to policy.
 
 **Sprint demo:** Generate several headlines, recolor a design, translate to a target locale, create an editable design alternative and export a perspective mockup with a feature magnifier.
 

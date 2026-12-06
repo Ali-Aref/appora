@@ -75,11 +75,19 @@ describe('design document schema', () => {
     };
     const migrated = migrateDesignDocument(
       { schemaVersion: 0, id: 'doc_test', revision: 0, name: 'test', artboards: [] },
-      [migration],
+      [migration, ...documentMigrations],
     ) as Record<string, unknown>;
-    expect(migrated.schemaVersion).toBe(1);
+    expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
     expect(migrated.migrated).toBe(true);
-    expect(documentMigrations).toHaveLength(0);
+    expect(documentMigrations).toHaveLength(1);
+    expect(documentMigrations[0]).toMatchObject({ from: 1, to: 2 });
+  });
+
+  it('migrates v1 documents to the additive effects schema', () => {
+    const v1 = { ...phoneFixture, schemaVersion: 1 } as unknown as Record<string, unknown>;
+    const migrated = migrateDesignDocument(v1) as Record<string, unknown>;
+    expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(parseDesignDocument(migrated).artboards[0]?.width).toBe(1290);
   });
 
   it('refuses a migration chain with a gap', () => {
@@ -140,6 +148,7 @@ describe('design document schema', () => {
         orientation: 'portrait',
         fit: 'cover',
         showShadow: true,
+        redactions: [],
       },
     );
     document.captureSlots.push({
@@ -174,6 +183,66 @@ describe('design document schema', () => {
       locale: 'de-DE',
     });
     expect(parsed.variants[0]).toMatchObject({ presetId: 'ipad-129', orientation: 'landscape' });
+  });
+
+  it('accepts additive v2 effects, redactions and provenance', () => {
+    const document = createEmptyDocument();
+    document.artboards[0]!.background = {
+      type: 'mesh-gradient',
+      background: '#0B1020',
+      points: [{ x: 0.2, y: 0.2, color: '#6366F1', radius: 0.6 }],
+    };
+    document.artboards[0]!.backgroundProvenance = {
+      source: 'ai',
+      provider: 'appora-local',
+      model: 'deterministic-v1',
+      license: 'original-generated',
+    };
+    document.artboards[0]!.layers.push({
+      id: 'image_v2',
+      name: 'Filtered capture',
+      type: 'image',
+      visible: true,
+      locked: false,
+      opacity: 1,
+      panorama: false,
+      transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+      assetId: 'capture',
+      width: 400,
+      height: 300,
+      fit: 'cover',
+      radius: 0,
+      mask: 'none',
+      filters: {
+        brightness: 1,
+        contrast: 1,
+        saturate: 1,
+        blur: 0,
+        grayscale: 0,
+        sepia: 0,
+        hueRotate: 0,
+      },
+      redactions: [
+        {
+          id: 'redact_1',
+          x: 0.1,
+          y: 0.2,
+          width: 0.3,
+          height: 0.1,
+          mode: 'pixelate',
+          strength: 12,
+          color: '#0B1020',
+          radius: 4,
+        },
+      ],
+      provenance: { source: 'ai', generatedAt: new Date().toISOString() },
+    });
+    const parsed = parseDesignDocument(document);
+    expect(parsed.artboards[0]?.background.type).toBe('mesh-gradient');
+    expect(parsed.artboards[0]?.layers[0]).toMatchObject({
+      type: 'image',
+      redactions: [{ mode: 'pixelate' }],
+    });
   });
 
   it('rejects invalid responsive anchors', () => {

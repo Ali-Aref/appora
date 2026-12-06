@@ -332,6 +332,25 @@ describe('manifest and zip', () => {
         ],
       }),
     ).toBe(true);
+    expect(
+      paintHasAlpha({
+        type: 'mesh-gradient',
+        background: '#000000',
+        points: [{ x: 0.5, y: 0.5, color: '#ffffff80', radius: 0.6 }],
+      }),
+    ).toBe(true);
+    expect(
+      paintHasAlpha({
+        type: 'pattern',
+        kind: 'dots',
+        background: '#000000',
+        color: '#FFFFFF',
+        size: 8,
+        spacing: 32,
+        thickness: 2,
+        opacity: 0.4,
+      }),
+    ).toBe(false);
   });
 
   it('writes files in the supplied order', () => {

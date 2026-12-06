@@ -9,6 +9,14 @@ const workerEnvSchema = z.object({
   APPORA_DATA_DIR: z.string().default('.data'),
   APPORA_OUTPUT_DIR: z.string().default('out'),
   APPORA_EXPORT_MEMORY_MB: z.coerce.number().int().min(256).max(8192).default(1024),
+  APPORA_EXPORT_JOB_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(10_000)
+    .default(30 * 60 * 1000),
+  APPORA_EXPORT_MAX_FILES: z.coerce.number().int().min(1).max(2000).default(216),
+  APPORA_EXPORT_MAX_PIXELS: z.coerce.number().int().min(1).default(1_200_000_000),
+  APPORA_EXPORT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
   APPORA_WORKER_REQUIRE_QUEUE: z
     .enum(['true', 'false'])
     .default('false')

@@ -2,7 +2,7 @@
 
 Appora is a browser-based design studio for **App Store and Google Play screenshots**. It turns real app captures into editable, store-ready marketing assets with precise dimensions, device frames, typography, localization and reliable exports.
 
-This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 10 — public website, admin console and developer utilities**.
+This repository implements the plan in [`appora-implementation-plan.md`](./appora-implementation-plan.md) sprint by sprint. It is currently at **Sprint 12 — optional AI assistance and advanced creative features**. Sprints 11–12 add production hardening, a consent-gated AI adapter (deterministic on-device provider by default), headline/translation/palette/sensitive-data/template helpers and advanced visual effects. See the [Sprint 11 review](./docs/sprint-reviews/sprint-11.md) and [Sprint 12 review](./docs/sprint-reviews/sprint-12.md) for the exact launch-gate status.
 
 > **Package manager:** pnpm only. Do not use npm or yarn. Install dependencies, add packages and run scripts with pnpm (`pnpm`, `pnpm add`, `pnpm --filter <workspace> <script>`). Commit `pnpm-lock.yaml`.
 
@@ -30,6 +30,8 @@ ADMIN_EMAILS=you@example.com pnpm dev
 ```
 
 Administrators can publish platform templates, version store specifications, manage device licensing metadata and inspect exports. Private capture bytes require a stated support reason and are written to the append-only audit log.
+
+Optional AI assistance is disabled from sending project data until a workspace member grants explicit consent in the studio's **AI** tab. The default provider is deterministic and runs locally; set `AI_PROVIDER=openai-compatible` with `AI_BASE_URL`/`AI_API_KEY` for a remote provider. Local-only projects never call server AI routes. Manual editing, translation and export do not depend on AI.
 
 The prepare script runs automatically after install. To rerun it manually:
 
@@ -72,9 +74,20 @@ pnpm fixtures:assets
 | `/admin/assets`                          | Explicit, reasoned and audited private-capture support access                                           |
 | `/admin/content`                         | Public content block management                                                                         |
 | `/admin/audit`                           | Append-only audit log                                                                                   |
+| `/admin/ai`                              | AI provider status and workspace usage/tokens                                                           |
 | `/admin/diagnostics`                     | Support diagnostics and service configuration                                                           |
 | `/api/v1/exports`                        | Create, list and poll versioned export jobs                                                             |
+| `/api/v1/ai/consent`                     | Per-workspace AI consent grant/revoke and status                                                        |
+| `/api/v1/ai/headlines`                   | Consent-gated editable headline suggestions                                                             |
+| `/api/v1/ai/translate`                   | Stable-ID translation with glossary and reviewed-row preservation                                       |
+| `/api/v1/ai/palette`                     | Accessible palette roles, category hints and design suggestions                                         |
+| `/api/v1/ai/sensitive-scan`              | Advisory sensitive-information detection (masked previews)                                              |
+| `/api/v1/ai/template`                    | Validated editable template alternative from a saved release                                            |
+| `/api/v1/ai/background`                  | Original mesh/pattern backdrop with provenance                                                          |
+| `/api/v1/ai/usage`                       | Workspace AI request/token summary                                                                      |
 | `/api/v1/store-specifications`           | Versioned App Store / Google Play rule registry with sources                                            |
+| `/api/v1/admin/queues`                   | Platform-admin queue mode, counts and oldest queued job                                                 |
+| `/api/v1/admin/ai`                       | Platform-admin AI provider status and aggregated usage                                                  |
 | `/api/v1/admin/assets/[assetId]/content` | Audited administrator access to a private capture (reason required)                                     |
 | `/studio`                                | Renderer fixture studio (still no persistence; useful for renderer inspection)                          |
 | `/design-system`                         | Tokens, components, themes, focus and overlay states                                                    |
@@ -100,6 +113,8 @@ pnpm typecheck            # tsc --noEmit in every workspace
 pnpm test                 # unit tests (Vitest)
 pnpm test:e2e             # Playwright end-to-end + parity tests
 pnpm format               # Prettier
+pnpm backup               # PostgreSQL dump or .data archive under backups/
+pnpm restore <archive>    # dry run by default; add --confirm for a rehearsal restore
 pnpm deps:up              # PostgreSQL + Redis + MinIO via Docker Compose
 pnpm deps:down
 ```
@@ -184,6 +199,10 @@ Key decisions:
 - **Administration:** `users.platform_role` grants the platform admin console. Store-specification drafts validate before publication; publish archives the previous version and rollback republishes an earlier version without rewriting it. Template, specification, device, role, content and support actions write append-only `audit_events`.
 - **Private capture support access:** administrators see asset metadata only. Opening bytes requires a reason of at least ten characters, re-checks the admin role and writes the actor, workspace, reason, IP and user agent before returning a `no-store` response.
 - **Public tools:** the dimension validator/resizer, image converter/compressor and mockup maker run in the browser. They reuse the store-specification registry and the shared renderer/device library; source files are not uploaded.
+- **Security hardening:** unsafe Route Handler methods are same-origin checked, production responses carry CSP/HSTS/COOP/CORP headers, and auth/uploads/exports/AI have per-user operational rate limits. Export plans are bounded by file and pixel budgets; workers enforce wall-clock, memory and attempt limits. See the [production runbook](./docs/operations/production-runbook.md).
+- **AI assistance:** provider-independent schemas and deterministic helpers live in `@appora/ai-core`; server-only adapters sit behind per-workspace consent, usage monitoring and bounded retries. Local-only projects never call server AI. See [ADR-0014](./docs/adr/0014-ai-provider-and-consent.md).
+- **Advanced effects:** schema v2 adds mesh/pattern paints, image filters, redactions, feature callouts and pseudo-3D perspective, all rendered by the same shared draw path. Old documents migrate additively. See [ADR-0015](./docs/adr/0015-advanced-visual-effects.md).
+- **Operations:** `/api/health` checks database and storage, admin queue/AI monitors are available, and backup/restore scripts plus release, rollback, accessibility, browser-support and usability runbooks live under [`docs/operations`](./docs/operations).
 
 ### Environment
 
@@ -198,7 +217,7 @@ pnpm deps:up
 # MinIO API   localhost:9000  console :9001
 ```
 
-Sprint 10 works locally with PGlite and the detached export worker. Start the Docker stack when you want the production-style BullMQ export path or are preparing later sprints.
+The app works locally with PGlite and the detached export worker. Start the Docker stack when you want the production-style BullMQ export path or are preparing a deployment.
 
 ---
 
@@ -207,16 +226,16 @@ Sprint 10 works locally with PGlite and the detached export worker. Start the Do
 - **Unit:** contracts, database migrations/constraints, design-document schema/migrations/token application, editor commands/history/theme bindings, artboard and panorama commands, responsive layout anchors/sizes/text fitting, device variants and inheritance, semantic capture resolution, localization catalogs/staleness/RTL resolution/localized captures/CSV-JSON import and validation, release comparison/semantic replacement/dependency hashes/portable-bundle validation, layer structure/grouping/guides, selection bounds/snapping/alignment, renderer coverage for every layer type and panorama slice offsets, device frame styles/presets/aspect checks, template catalog schema/render/compatibility checks, ZIP ordering, text wrapping and script detection, fixture asset mapping, studio store recovery, UI components.
 - **Golden image:** worker output compared with committed goldens (`pixelmatch`, 0.5% baseline tolerance; exact dimensions).
 - **Browser/worker parity:** Playwright renders each fixture through the web renderer and compares it with the worker-generated golden.
-- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, store validation/preview/export dialog, localization add-translate-review/search/import-reject/export-by-locale, RTL lab, release duplication/semantic capture replacement/revision restore, local-only ZIP export/bundle round-trip/corrupt bundle rejection, public template/device/store/tool discovery, sitemap/robots, non-admin redirect and API rejection, audited admin template/spec/device publishing, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
+- **E2E:** public shell, theme persistence, dialog focus, studio editing/undo/export, layer add/rename/duplicate/delete/group, multi-select, resize/rotate handles, ruler guides, six-screen artboard sets, panorama shared layers, presentation mode, ordered ZIP export, device preset adaptation, variant overrides, capture-slot warnings, template gallery search/preview/instantiation, brand kit creation/application/token overrides, private template saving, asset folders/tags/duplicate detection, store validation/preview/export dialog, localization add-translate-review/search/import-reject/export-by-locale, RTL lab, release duplication/semantic capture replacement/revision restore, local-only ZIP export/bundle round-trip/corrupt bundle rejection, public template/device/store/tool discovery, sitemap/robots, non-admin redirect and API rejection, audited admin template/spec/device publishing, health/security headers, cross-origin rejection, skip-link landmarks, AI headline/sensitive-scan/consent, auth, workspace vertical slice, upload validation, cross-workspace ID substitution, stale revision conflict.
 - **CI:** lint, type-check, unit tests, production build, worker goldens, Playwright.
 
-Run the manual demo steps in [`docs/sprint-reviews/sprint-10.md`](./docs/sprint-reviews/sprint-10.md).
+Run the manual demos in the [Sprint 11 review](./docs/sprint-reviews/sprint-11.md) and [Sprint 12 review](./docs/sprint-reviews/sprint-12.md). Operational checks are in [`docs/operations`](./docs/operations).
 
 ---
 
 ## Current scope and limitations
 
-Implemented through Sprint 10:
+Implemented through Sprint 12:
 
 - pnpm/Turborepo monorepo, strict TypeScript, ESLint/Prettier, env validation, CI and Docker dependencies.
 - Light/dark design system with buttons, inputs, dialogs, tooltips, menus, panels, toasts, alerts, skeletons and focus states.
@@ -224,10 +243,10 @@ Implemented through Sprint 10:
 - Public landing page, searchable template gallery/details, device frame reference, source-backed store-size reference and local-only developer tools.
 - Role-protected administration for template publishing, store specifications, device licensing metadata, users, exports, content, diagnostics and an append-only audit log.
 - Engine-independent document schema, migration runner, command-based undo/redo and transaction grouping.
-- Shared canvas renderer: text wrapping, custom fonts, RTL, rect/ellipse/line/arrow/icon shapes, solid/linear/radial gradients, images with crop and masks, borders, shadows, device frames, groups and panorama clipping.
+- Shared canvas renderer: text wrapping, custom fonts, RTL, rect/ellipse/line/arrow/icon shapes, solid/linear/radial/mesh gradients, reusable patterns, images with crop/masks/filters, redactions, feature callouts, pseudo-3D perspective, borders, shadows, device frames, groups and panorama clipping.
 - Professional single-artboard editor: pan/zoom/fit, rulers, manual and smart guides, snapping, marquee and shift multi-select, drag/resize/rotate handles, alignment/distribution and keyboard shortcuts.
 - Layer tree with add, nested selection, inline rename, reorder, duplicate, delete, lock/hide and group/ungroup.
-- Full typography, shape, image and device inspectors plus a gradient/stop editor.
+- Full typography, shape, image, device and callout inspectors plus gradient/stop, mesh, pattern, filter and perspective editors.
 - Debounced autosave with local unsaved-draft recovery and conflict-safe reload.
 - Ordered multi-artboard sets with live thumbnails, add/duplicate/duplicate-set/delete/reorder, artboard titles and fit-all presentation mode.
 - Set-level shared layers and shared backgrounds, panorama coordinate space, per-artboard capture slots, batch capture mapping and ordered multi-screen ZIP export.
@@ -254,6 +273,9 @@ Implemented through Sprint 10:
 - Versioned App Store and Google Play specification registry with official sources, verification dates, accepted dimensions, orientation, count, format and transparency rules.
 - Pre-export validation with blocking technical errors, actionable warnings and informational notes, including target size/aspect, counts, alpha, fonts, missing assets, captures, text fitting and synthetic captures.
 - Storefront preview approximations for App Store and Google Play with screenshot order, orientation, feature graphic and light/dark approximation.
+- Consent-gated AI panel: headline suggestions, stable-ID translation with reviewed-row preservation, on-device palette extraction/accessibility review, advisory sensitive-data detection with manual redaction, editable template alternatives and generated decorative backdrops with provenance.
+- Provider-independent local/remote AI adapter with usage monitoring, bounded retries/timeouts and workspace-scoped consent; no core workflow depends on AI.
+- Production hardening: same-origin mutation checks, CSP/HSTS/security headers, per-user auth/upload/export/AI limits, export file/pixel budgets, worker deadline/RSS/attempt limits, queue and AI monitoring, backup/restore scripts and release/incident/accessibility/browser-support runbooks.
 - Export dialog for selected artboards and store targets with automatic/per-store PNG/JPEG format, quality, exact dimensions and file counts.
 - Immutable export snapshots, BullMQ worker rendering, local worker fallback, progress, cancel, retry, bounded concurrency and crash-safe result files.
 - Deterministic store/locale/target/artboard ZIP paths, sanitized filenames, manifest with specification versions and SHA-256 checksums, authorized download and 30-day storage retention.
@@ -293,15 +315,16 @@ Known issues:
 - Default local persistence is single-process PGlite. Set `DATABASE_URL` for multi-instance deployments.
 - Native `100%` zoom on a 4K artboard can exceed available browser memory; preview uses a fit scale, exports are one artboard at a time.
 - Batch store exports require the worker. Locally without Redis the Route Handler starts a detached worker process; production should run `pnpm dev:worker`/`start` against Redis and shared storage.
-- Locale configuration, translations and glossary terms are revision-scoped. Workspace-level shared glossaries and translator accounts are later work; automated translation is deferred to Sprint 12.
+- Locale configuration, translations and glossary terms are revision-scoped. Workspace-level shared glossaries and translator accounts are later work. Automated translation is available through the consent-gated AI panel but remains deterministic and draft-only; human review is still required.
 - Local-only projects are tied to a browser profile and can be evicted under storage pressure. Portable bundles are the recovery path; local mode is not complete offline support.
 - Local-to-cloud migration is bounded to 200 captures per import and re-validates every capture through the normal upload pipeline.
 - RTL mirroring uses the first artboard width for shared layers in multi-width panorama sets; per-locale variants can override individual layers.
 - External store acceptance is outstanding: no App Store Connect or Play Console test accounts were used. Local validation is advisory and does not guarantee review approval.
+- AI defaults to a deterministic on-device provider. Remote provider quality/cost depends on the configured endpoint; sensitive-data detection is text/regex-advisory only and cannot read text baked into pixels.
 - Variant previews live in the Devices panel; the main canvas edits the master document, and variant overrides are set in the inspector.
 - Template sample captures are synthetic placeholders generated at instantiation; they are intentionally labelled and must be replaced with real app screenshots.
 - Built-in template sets are code-defined and versioned with the release. Administrator-published platform templates add immutable database versions; existing projects keep the version they were created from.
 - Platform administration requires `ADMIN_EMAILS`; there is no default administrator. Account recovery and production identity are still development-only.
-- Public pages that read administrator-published content are dynamic, including the sitemap. Production caching/CDN strategy is a Sprint 11 concern.
+- Public pages that read administrator-published content are dynamic, including the sitemap. The production CDN/caching runbook is in `docs/operations/production-runbook.md`; provider provisioning is an operator step.
 - Custom font files are validated and served only to workspace members; the renderer still refuses to silently fall back if a required family has not loaded.
-- Canvas shaping is verified in Chromium. Cross-browser differences are tracked for Sprint 11.
+- Canvas shaping is verified in Chromium. Runtime capability detection and the supported-browser matrix are documented in `docs/operations/browser-support.md`; the full browser run still needs the reference host.

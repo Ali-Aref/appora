@@ -30,10 +30,12 @@ import {
   workspaces,
 } from '@appora/database';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { env } from '@/lib/env';
 import { db } from '../db';
-import { AuthorizationError, ConflictError, ValidationError } from '../errors';
+import { AuthorizationError, ConflictError, RateLimitError, ValidationError } from '../errors';
 import { deleteObject, getObject, getObjectOrNull, putObject } from '../storage';
 import { enqueueExport, removeQueuedExport } from '../export-queue';
+import { enforceRateLimit } from '../rate-limit';
 import { requireWorkspaceMembership } from './users';
 import { listPublicStoreSpecifications } from './store-specs-admin';
 
@@ -243,6 +245,29 @@ export async function createExportJob(userId: string, raw: unknown): Promise<Exp
     'admin',
     'editor',
   ]);
+  enforceRateLimit({
+    key: `export:${access.project.workspaceId}:${userId}`,
+    limit: env.APPORA_EXPORT_RATE_LIMIT,
+    windowMs: 60 * 1000,
+    message: 'Export creation limit reached. Wait a moment before starting another batch.',
+  });
+  const active = await database
+    .select({ id: exportJobs.id })
+    .from(exportJobs)
+    .where(
+      and(
+        eq(exportJobs.workspaceId, access.project.workspaceId),
+        eq(exportJobs.createdBy, userId),
+        inArray(exportJobs.status, ['queued', 'processing']),
+      ),
+    )
+    .limit(env.APPORA_MAX_ACTIVE_EXPORTS_PER_USER + 1);
+  if (active.length >= env.APPORA_MAX_ACTIVE_EXPORTS_PER_USER) {
+    throw new RateLimitError(
+      60,
+      `You already have ${active.length} export jobs in progress. Wait for one to finish or cancel it.`,
+    );
+  }
 
   const revisionRows = await database
     .select()
@@ -359,6 +384,17 @@ export async function createExportJob(userId: string, raw: unknown): Promise<Exp
   }
 
   const plan = buildExportPlan(snapshot);
+  if (plan.length > env.APPORA_MAX_EXPORT_FILES) {
+    throw new ValidationError(
+      `This export produces ${plan.length} files; the operational budget is ${env.APPORA_MAX_EXPORT_FILES}. Split the batch into smaller target or locale selections.`,
+    );
+  }
+  const totalPixels = plan.reduce((sum, item) => sum + item.width * item.height, 0);
+  if (totalPixels > env.APPORA_MAX_EXPORT_PIXELS) {
+    throw new ValidationError(
+      `This export would render ${Math.round(totalPixels / 1_000_000)} megapixels; reduce the number of targets or locales.`,
+    );
+  }
   const dependenciesFor = (source: ExportSnapshot) =>
     Object.fromEntries(
       buildExportPlan(source).map((item) => [

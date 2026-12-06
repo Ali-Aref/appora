@@ -5,7 +5,7 @@ import { z } from 'zod';
  * migration in migrations.ts and a fixture that proves older documents still
  * open. Do not serialize editor framework state (Konva nodes, DOM refs) here.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const idSchema = z
   .string()
@@ -35,6 +35,18 @@ const gradientStopSchema = z.object({
   color: colorSchema,
 });
 
+/**
+ * A mesh stop is a soft radial light source. Renderers draw one radial gradient
+ * per stop over a solid base; this stays deterministic in browsers and headless
+ * Chromium without relying on SVG or CSS filters.
+ */
+const meshPointSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  color: colorSchema,
+  radius: z.number().positive().max(4).default(0.6),
+});
+
 export const paintSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('solid'),
@@ -53,6 +65,22 @@ export const paintSchema = z.discriminatedUnion('type', [
     center: z.tuple([z.number(), z.number()]),
     radius: z.number().positive(),
     stops: z.array(gradientStopSchema).min(2),
+  }),
+  z.object({
+    type: z.literal('mesh-gradient'),
+    /** Base colour underneath the soft mesh stops. */
+    background: colorSchema,
+    points: z.array(meshPointSchema).min(1).max(24),
+  }),
+  z.object({
+    type: z.literal('pattern'),
+    kind: z.enum(['dots', 'grid', 'diagonal', 'cross']),
+    background: colorSchema,
+    color: colorSchema,
+    size: z.number().positive().max(256).default(12),
+    spacing: z.number().positive().max(512).default(48),
+    thickness: z.number().positive().max(64).default(2),
+    opacity: z.number().min(0).max(1).default(0.4),
   }),
 ]);
 
@@ -104,6 +132,59 @@ export const tokenBindingSchema = z.object({
 
 export type TokenBinding = z.infer<typeof tokenBindingSchema>;
 
+/** Where a generated or imported layer came from. AI content is always labelled. */
+export const provenanceSchema = z.object({
+  source: z.enum(['user', 'template', 'ai', 'import']),
+  provider: z.string().max(80).optional(),
+  model: z.string().max(120).optional(),
+  promptHash: z.string().max(128).optional(),
+  generatedAt: z.string().datetime().optional(),
+  license: z.string().max(200).optional(),
+});
+
+export type Provenance = z.infer<typeof provenanceSchema>;
+
+/** Optional raster filters. Values are CSS-filter compatible. */
+export const imageFiltersSchema = z.object({
+  brightness: z.number().min(0).max(3).default(1),
+  contrast: z.number().min(0).max(3).default(1),
+  saturate: z.number().min(0).max(3).default(1),
+  blur: z.number().min(0).max(64).default(0),
+  grayscale: z.number().min(0).max(1).default(0),
+  sepia: z.number().min(0).max(1).default(0),
+  hueRotate: z.number().min(-360).max(360).default(0),
+});
+
+export type ImageFilters = z.infer<typeof imageFiltersSchema>;
+
+/**
+ * A redaction region uses normalised source coordinates. The renderer applies
+ * it destructively to the rendered derivative; the original asset stays intact.
+ */
+export const redactionSchema = z.object({
+  id: idSchema,
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().positive().max(1),
+  height: z.number().positive().max(1),
+  mode: z.enum(['blur', 'pixelate', 'solid']).default('pixelate'),
+  strength: z.number().min(1).max(40).default(12),
+  color: colorSchema.default('#0B1020'),
+  radius: z.number().min(0).max(200).default(0),
+});
+
+export type Redaction = z.infer<typeof redactionSchema>;
+
+/** Lightweight pseudo-3D device presentation, rendered deterministically. */
+export const perspectiveSchema = z.object({
+  rotateX: z.number().min(-60).max(60).default(0),
+  rotateY: z.number().min(-60).max(60).default(0),
+  rotateZ: z.number().min(-45).max(45).default(0),
+  depth: z.number().positive().max(4000).default(900),
+});
+
+export type Perspective = z.infer<typeof perspectiveSchema>;
+
 const layerBaseSchema = z.object({
   id: idSchema,
   name: z.string().min(1).max(200),
@@ -118,6 +199,8 @@ const layerBaseSchema = z.object({
   layout: responsiveLayoutSchema.optional(),
   /** Optional brand-token bindings re-applied when a brand kit is chosen. */
   bindings: tokenBindingSchema.optional(),
+  /** Optional provenance for generated/imported content. */
+  provenance: provenanceSchema.optional(),
   /**
    * Per-layer RTL mirroring. Omitted text/shape/group layers mirror when the
    * active locale asks for it; image and device layers stay fixed unless this
@@ -212,6 +295,26 @@ export const imageLayerSchema = layerBaseSchema.extend({
     .optional(),
   radius: z.number().min(0).default(0),
   mask: z.enum(['none', 'rounded', 'circle']).default('none'),
+  filters: imageFiltersSchema.optional(),
+  redactions: z.array(redactionSchema).max(64).optional(),
+});
+
+export const calloutLayerSchema = layerBaseSchema.extend({
+  type: z.literal('callout'),
+  /** Source layer on the same artboard, or an explicit asset fallback. */
+  sourceLayerId: idSchema.optional(),
+  sourceAssetId: idSchema.optional(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  zoom: z.number().min(1).max(12).default(2.4),
+  shape: z.enum(['circle', 'rounded', 'rect']).default('circle'),
+  cornerRadius: z.number().min(0).default(24),
+  borderColor: colorSchema.default('#FFFFFF'),
+  borderWidth: z.number().min(0).max(48).default(8),
+  showConnector: z.boolean().default(false),
+  connectorColor: colorSchema.default('#FFFFFF'),
+  label: z.string().max(120).optional(),
+  filters: imageFiltersSchema.optional(),
 });
 
 export const deviceLayerSchema = layerBaseSchema.extend({
@@ -227,6 +330,9 @@ export const deviceLayerSchema = layerBaseSchema.extend({
   fit: imageFitSchema.default('cover'),
   frameColor: z.string().min(1).optional(),
   showShadow: z.boolean().default(true),
+  filters: imageFiltersSchema.optional(),
+  redactions: z.array(redactionSchema).max(64).optional(),
+  perspective: perspectiveSchema.optional(),
 });
 
 export type GroupLayer = z.infer<typeof layerBaseSchema> & {
@@ -251,6 +357,7 @@ export const layerSchema: z.ZodType<Layer, z.ZodTypeDef, unknown> = z.lazy(() =>
     textLayerSchema,
     imageLayerSchema,
     deviceLayerSchema,
+    calloutLayerSchema,
     groupLayerSchema,
   ]),
 );
@@ -259,7 +366,8 @@ export type ShapeLayer = z.infer<typeof shapeLayerSchema>;
 export type TextLayer = z.infer<typeof textLayerSchema>;
 export type ImageLayer = z.infer<typeof imageLayerSchema>;
 export type DeviceLayer = z.infer<typeof deviceLayerSchema>;
-export type Layer = ShapeLayer | TextLayer | ImageLayer | DeviceLayer | GroupLayer;
+export type CalloutLayer = z.infer<typeof calloutLayerSchema>;
+export type Layer = ShapeLayer | TextLayer | ImageLayer | DeviceLayer | CalloutLayer | GroupLayer;
 
 /**
  * Artboards are screenshots by default. The feature-graphic kind marks a
@@ -303,6 +411,8 @@ export const artboardSchema = z.object({
   devicePresetId: idSchema.optional(),
   /** Key in `tokens.colors` or `tokens.gradients` used as the artboard background. */
   backgroundToken: z.string().min(1).max(80).optional(),
+  /** Optional provenance when the background was generated or imported. */
+  backgroundProvenance: provenanceSchema.optional(),
 });
 
 export type Artboard = z.infer<typeof artboardSchema>;

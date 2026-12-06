@@ -3,14 +3,22 @@ import { Badge } from '@appora/ui';
 import { Cpu } from 'lucide-react';
 import { AdminPageHeader, StatCard, StatusBadge } from '@/components/admin/admin-ui';
 import { AdminPanel } from '@/components/admin/admin-ui';
+import { queueStatus } from '@/lib/server/queue-monitor';
 import { requireAdmin } from '@/lib/server/session';
+import { aiStatus } from '@/lib/server/services/ai';
 import { getAdminDiagnostics } from '@/lib/server/services/admin';
 
 export const metadata: Metadata = { title: 'Support diagnostics' };
 
+export const dynamic = 'force-dynamic';
+
 export default async function AdminDiagnosticsPage() {
   await requireAdmin();
-  const diagnostics = await getAdminDiagnostics();
+  const [diagnostics, queue, ai] = await Promise.all([
+    getAdminDiagnostics(),
+    queueStatus(),
+    Promise.resolve(aiStatus()),
+  ]);
 
   return (
     <div>
@@ -58,6 +66,38 @@ export default async function AdminDiagnosticsPage() {
         </AdminPanel>
 
         <AdminPanel
+          title="Queue and AI operations"
+          description="Operational safety limits and provider configuration. No secrets are shown."
+        >
+          <div className="space-y-2 text-[11px]">
+            <div className="rounded-md border border-[var(--border)] px-3 py-2">
+              <p className="flex items-center justify-between gap-2">
+                <span className="text-[var(--muted-foreground)]">Queue mode</span>
+                <StatusBadge status={queue.healthy ? queue.mode : `${queue.mode} · degraded`} />
+              </p>
+              <p className="mt-1 text-[9px] text-[var(--muted-foreground)]">
+                {Object.entries(queue.counts)
+                  .map(([status, count]) => `${status} ${count}`)
+                  .join(' · ') || 'No export jobs yet'}
+                {queue.oldestQueuedAt
+                  ? ` · oldest queued ${new Date(queue.oldestQueuedAt).toLocaleString()}`
+                  : ''}
+              </p>
+            </div>
+            <div className="rounded-md border border-[var(--border)] px-3 py-2">
+              <p className="flex items-center justify-between gap-2">
+                <span className="text-[var(--muted-foreground)]">AI provider</span>
+                <StatusBadge status={ai.enabled ? ai.provider : 'disabled'} />
+              </p>
+              <p className="mt-1 text-[9px] text-[var(--muted-foreground)]">
+                {ai.model} · consent {ai.consentRequired ? 'required' : 'optional'} · policy{' '}
+                {ai.policyVersion} · {ai.remote ? 'remote provider configured' : 'on-device only'}
+              </p>
+            </div>
+          </div>
+        </AdminPanel>
+
+        <AdminPanel
           title="Recent audit trail"
           description="The same append-only events shown in the audit console."
         >
@@ -94,7 +134,8 @@ export default async function AdminDiagnosticsPage() {
             Worker queue health requires Redis; the local fallback uses a detached worker process.
           </li>
           <li>
-            Production object storage, CDN and backup restoration are Sprint 11 launch checks.
+            Production object storage, CDN, off-host backups and the supported-browser matrix remain
+            operator launch checks; see docs/operations/release-checklist.md.
           </li>
         </ul>
       </AdminPanel>

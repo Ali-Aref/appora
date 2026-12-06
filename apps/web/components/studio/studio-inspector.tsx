@@ -2,7 +2,9 @@
 
 import { Badge, Button, Field, Input, PanelDescription, PanelTitle, Textarea } from '@appora/ui';
 import {
+  createId,
   findLayer,
+  type CalloutLayer,
   type DeviceLayer,
   type IconName,
   type ImageLayer,
@@ -36,6 +38,7 @@ import {
   Layers3,
   Lock,
   LockOpen,
+  ScanEye,
   Square,
   Type,
 } from 'lucide-react';
@@ -49,6 +52,7 @@ const typeLabels: Record<Layer['type'], string> = {
   shape: 'Shape layer',
   image: 'Image layer',
   device: 'Device layer',
+  callout: 'Feature callout',
   group: 'Group',
 };
 
@@ -57,6 +61,7 @@ const typeIcons = {
   shape: Square,
   image: ImageIcon,
   device: Frame,
+  callout: ScanEye,
   group: Layers3,
 } as const;
 
@@ -328,6 +333,7 @@ export function StudioInspector({ warnings }: { warnings: RenderWarning[] }) {
             {layer.type === 'shape' ? <ShapeInspector layer={layer} /> : null}
             {layer.type === 'image' ? <ImageInspector layer={layer} assets={assets} /> : null}
             {layer.type === 'device' ? <DeviceInspector layer={layer} assets={assets} /> : null}
+            {layer.type === 'callout' ? <CalloutInspector layer={layer} /> : null}
             {layer.type === 'group' ? (
               <div className="space-y-3">
                 <SectionLabel>Group</SectionLabel>
@@ -869,6 +875,8 @@ function ImageInspector({
           Reset crop
         </Button>
       </div>
+      <FiltersFields filters={layer.filters} onChange={(filters) => patch({ filters })} />
+      <CalloutCreator layer={layer} />
     </div>
   );
 }
@@ -1023,6 +1031,298 @@ function DeviceInspector({
           {preset ? ` · ${preset.storeKey}` : ''}
         </p>
       ) : null}
+      <FiltersFields filters={layer.filters} onChange={(filters) => style({ filters })} />
+      <PerspectiveFields
+        perspective={layer.perspective}
+        onChange={(perspective) => style({ perspective })}
+      />
+      <CalloutCreator layer={layer} />
+    </div>
+  );
+}
+
+const DEFAULT_FILTERS: NonNullable<ImageLayer['filters']> = {
+  brightness: 1,
+  contrast: 1,
+  saturate: 1,
+  blur: 0,
+  grayscale: 0,
+  sepia: 0,
+  hueRotate: 0,
+};
+
+function FiltersFields({
+  filters,
+  onChange,
+}: {
+  filters: ImageLayer['filters'];
+  onChange: (filters: ImageLayer['filters']) => void;
+}) {
+  const value = filters ?? DEFAULT_FILTERS;
+  const update = (patch: Partial<typeof DEFAULT_FILTERS>) => onChange({ ...value, ...patch });
+  return (
+    <div className="space-y-2">
+      <SectionLabel>Image filters</SectionLabel>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          id="inspector-filter-brightness"
+          label="Brightness"
+          value={value.brightness}
+          step={0.05}
+          min={0}
+          onChange={(brightness) => update({ brightness })}
+        />
+        <NumberField
+          id="inspector-filter-contrast"
+          label="Contrast"
+          value={value.contrast}
+          step={0.05}
+          min={0}
+          onChange={(contrast) => update({ contrast })}
+        />
+        <NumberField
+          id="inspector-filter-saturate"
+          label="Saturation"
+          value={value.saturate}
+          step={0.05}
+          min={0}
+          onChange={(saturate) => update({ saturate })}
+        />
+        <NumberField
+          id="inspector-filter-blur"
+          label="Blur"
+          value={value.blur}
+          step={0.5}
+          min={0}
+          onChange={(blur) => update({ blur })}
+        />
+        <NumberField
+          id="inspector-filter-gray"
+          label="Grayscale"
+          value={value.grayscale}
+          step={0.05}
+          min={0}
+          onChange={(grayscale) => update({ grayscale: clamp01(grayscale) })}
+        />
+        <NumberField
+          id="inspector-filter-sepia"
+          label="Sepia"
+          value={value.sepia}
+          step={0.05}
+          min={0}
+          onChange={(sepia) => update({ sepia: clamp01(sepia) })}
+        />
+        <NumberField
+          id="inspector-filter-hue"
+          label="Hue °"
+          value={value.hueRotate}
+          step={1}
+          onChange={(hueRotate) => update({ hueRotate: Math.max(-360, Math.min(360, hueRotate)) })}
+        />
+      </div>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="w-full"
+        onClick={() => onChange(undefined)}
+        disabled={!filters}
+      >
+        Reset filters
+      </Button>
+    </div>
+  );
+}
+
+function PerspectiveFields({
+  perspective,
+  onChange,
+}: {
+  perspective: DeviceLayer['perspective'];
+  onChange: (perspective: DeviceLayer['perspective']) => void;
+}) {
+  const value = perspective ?? { rotateX: 0, rotateY: 0, rotateZ: 0, depth: 900 };
+  const update = (patch: Partial<typeof value>) => onChange({ ...value, ...patch });
+  return (
+    <div className="space-y-2">
+      <SectionLabel>Perspective mockup</SectionLabel>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          id="inspector-perspective-x"
+          label="Rotate X"
+          value={value.rotateX}
+          min={-60}
+          onChange={(rotateX) => update({ rotateX: Math.max(-60, Math.min(60, rotateX)) })}
+        />
+        <NumberField
+          id="inspector-perspective-y"
+          label="Rotate Y"
+          value={value.rotateY}
+          min={-60}
+          onChange={(rotateY) => update({ rotateY: Math.max(-60, Math.min(60, rotateY)) })}
+        />
+        <NumberField
+          id="inspector-perspective-z"
+          label="Rotate Z"
+          value={value.rotateZ}
+          min={-45}
+          onChange={(rotateZ) => update({ rotateZ: Math.max(-45, Math.min(45, rotateZ)) })}
+        />
+        <NumberField
+          id="inspector-perspective-depth"
+          label="Depth"
+          value={value.depth}
+          min={100}
+          onChange={(depth) => update({ depth: Math.max(100, Math.min(4000, depth)) })}
+        />
+      </div>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="w-full"
+        onClick={() => onChange(undefined)}
+        disabled={!perspective}
+      >
+        Reset perspective
+      </Button>
+      <p className="text-[9px] leading-4 text-[var(--muted-foreground)]">
+        Pseudo-3D is an affine approximation shared by browser previews and worker exports.
+      </p>
+    </div>
+  );
+}
+
+function CalloutCreator({ layer }: { layer: ImageLayer | DeviceLayer }) {
+  const addLayer = useStudio((state) => state.addLayer);
+  const artboard = useStudio((state) => state.document.artboards[state.artboardIndex]);
+
+  function add() {
+    if (!artboard) return;
+    const size = Math.min(360, Math.max(160, Math.round(artboard.width * 0.32)));
+    const callout: CalloutLayer = {
+      id: createId('layer'),
+      name: 'Feature callout',
+      type: 'callout',
+      visible: true,
+      locked: false,
+      opacity: 1,
+      panorama: false,
+      transform: {
+        x: Math.max(16, Math.min(artboard.width - size - 16, layer.transform.x + size * 0.7)),
+        y: Math.max(16, Math.min(artboard.height - size - 16, layer.transform.y + size * 0.9)),
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+      },
+      width: size,
+      height: size,
+      zoom: 2.4,
+      shape: 'circle',
+      cornerRadius: 24,
+      borderColor: '#FFFFFF',
+      borderWidth: 8,
+      showConnector: true,
+      connectorColor: '#FFFFFF',
+      label: 'Detail',
+      provenance: { source: 'user', generatedAt: new Date().toISOString() },
+    };
+    addLayer(callout, 'Feature callout');
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <Button size="sm" variant="secondary" className="w-full" onClick={add}>
+        <ScanEye aria-hidden /> Add zoom callout
+      </Button>
+      <p className="text-[9px] leading-4 text-[var(--muted-foreground)]">
+        Uses this capture as the source. Reuses the same asset and stays editable.
+      </p>
+    </div>
+  );
+}
+
+function CalloutInspector({ layer }: { layer: CalloutLayer }) {
+  const execute = useStudio((state) => state.execute);
+  const document = useStudio((state) => state.document);
+  const artboardIndex = useStudio((state) => state.artboardIndex);
+  const artboard = document.artboards[artboardIndex];
+  const patch = (values: Partial<CalloutLayer>) =>
+    execute({ type: 'callout.style.set', layerId: layer.id, patch: values });
+  const sources = (artboard?.layers ?? []).filter(
+    (entry): entry is ImageLayer | DeviceLayer => entry.type === 'image' || entry.type === 'device',
+  );
+
+  return (
+    <div className="space-y-3">
+      <SectionLabel>Feature callout</SectionLabel>
+      <Field label="Source capture" htmlFor="inspector-callout-source">
+        <select
+          id="inspector-callout-source"
+          value={layer.sourceLayerId ?? ''}
+          onChange={(event) => patch({ sourceLayerId: event.target.value || undefined })}
+          className={selectClass}
+        >
+          <option value="">Use explicit asset</option>
+          {sources.map((source) => (
+            <option key={source.id} value={source.id}>
+              {source.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          id="inspector-callout-zoom"
+          label="Zoom"
+          value={layer.zoom}
+          step={0.1}
+          min={1}
+          onChange={(zoom) => patch({ zoom: Math.max(1, Math.min(12, zoom)) })}
+        />
+        <NumberField
+          id="inspector-callout-border"
+          label="Border"
+          value={layer.borderWidth}
+          min={0}
+          onChange={(borderWidth) => patch({ borderWidth })}
+        />
+        <Field label="Shape" htmlFor="inspector-callout-shape">
+          <select
+            id="inspector-callout-shape"
+            value={layer.shape}
+            onChange={(event) => patch({ shape: event.target.value as CalloutLayer['shape'] })}
+            className={selectClass}
+          >
+            <option value="circle">Circle</option>
+            <option value="rounded">Rounded</option>
+            <option value="rect">Rectangle</option>
+          </select>
+        </Field>
+        <Field label="Border color" htmlFor="inspector-callout-color">
+          <Input
+            id="inspector-callout-color"
+            value={layer.borderColor}
+            onChange={(event) => patch({ borderColor: event.target.value })}
+            className="h-8 font-mono text-[11px]"
+          />
+        </Field>
+      </div>
+      <Field label="Label" htmlFor="inspector-callout-label">
+        <Input
+          id="inspector-callout-label"
+          value={layer.label ?? ''}
+          onChange={(event) => patch({ label: event.target.value || undefined })}
+          className="h-8 text-[11px]"
+        />
+      </Field>
+      <label className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+        <input
+          type="checkbox"
+          checked={layer.showConnector}
+          onChange={(event) => patch({ showConnector: event.target.checked })}
+          className="size-3.5"
+        />
+        Show connector line
+      </label>
     </div>
   );
 }

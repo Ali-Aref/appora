@@ -6,14 +6,18 @@ import {
   localizedStringKey,
   type Artboard,
   type BrandTokens,
+  type CalloutLayer,
   type CaptureSlot,
   type DesignDocument,
+  type DeviceLayer,
   type GlossaryTerm,
   type IconName,
   type ImageLayer,
   type Layer,
   type LocaleDefinition,
   type LocalizedString,
+  type Paint,
+  type Provenance,
   type ResponsiveLayout,
   type ShapeLayer,
   type TextLayer,
@@ -52,7 +56,10 @@ export type ShapeStylePatch = Partial<
 >;
 
 export type ImageStylePatch = Partial<
-  Pick<ImageLayer, 'fit' | 'crop' | 'mask' | 'radius' | 'width' | 'height' | 'assetId'>
+  Pick<
+    ImageLayer,
+    'fit' | 'crop' | 'mask' | 'radius' | 'width' | 'height' | 'assetId' | 'filters' | 'redactions'
+  >
 >;
 
 export type DeviceStylePatch = Partial<{
@@ -62,6 +69,9 @@ export type DeviceStylePatch = Partial<{
   showShadow: boolean;
   width: number;
   captureAssetId: string;
+  filters: DeviceLayer['filters'];
+  redactions: DeviceLayer['redactions'];
+  perspective: DeviceLayer['perspective'];
 }>;
 
 export type TransformPatch = Partial<Transform>;
@@ -90,6 +100,13 @@ export type DesignCommand =
     }
   | { type: 'artboard.capture.set'; artboardId: string; assetId: string }
   | { type: 'artboard.background.set'; artboardId: string; color: string }
+  | {
+      type: 'artboard.background.paint.set';
+      artboardId: string;
+      paint: Paint;
+      provenance?: Provenance;
+    }
+  | { type: 'layer.provenance.set'; layerId: string; provenance?: Provenance }
   | {
       type: 'artboard.responsive.apply';
       artboardId: string;
@@ -179,6 +196,26 @@ export type DesignCommand =
   | { type: 'layer.layout.set'; layerId: string; patch: ResponsiveLayout }
   | { type: 'image.asset.set'; layerId: string; assetId: string }
   | { type: 'image.style.set'; layerId: string; patch: ImageStylePatch }
+  | {
+      type: 'callout.style.set';
+      layerId: string;
+      patch: Partial<
+        Pick<
+          CalloutLayer,
+          | 'zoom'
+          | 'shape'
+          | 'cornerRadius'
+          | 'borderColor'
+          | 'borderWidth'
+          | 'showConnector'
+          | 'connectorColor'
+          | 'label'
+          | 'filters'
+          | 'sourceLayerId'
+          | 'sourceAssetId'
+        >
+      >;
+    }
   | { type: 'shape.fill.set'; layerId: string; fill: ShapeLayer['fill'] }
   | { type: 'shape.style.set'; layerId: string; patch: ShapeStylePatch }
   | { type: 'captureSlot.asset.set'; slotId: string; assetId: string }
@@ -597,6 +634,20 @@ export function applyDesignCommand(
         const artboard = requireArtboard(draft.artboards, command.artboardId);
         artboard.background = { type: 'solid', color: command.color };
         delete artboard.backgroundToken;
+        return;
+      }
+      case 'artboard.background.paint.set': {
+        const artboard = requireArtboard(draft.artboards, command.artboardId);
+        artboard.background = JSON.parse(JSON.stringify(command.paint)) as Paint;
+        delete artboard.backgroundToken;
+        if (command.provenance) artboard.backgroundProvenance = command.provenance;
+        else delete artboard.backgroundProvenance;
+        return;
+      }
+      case 'layer.provenance.set': {
+        const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
+        if (command.provenance) layer.provenance = command.provenance;
+        else delete layer.provenance;
         return;
       }
       case 'artboard.responsive.apply': {
@@ -1045,6 +1096,17 @@ export function applyDesignCommand(
         }
         return;
       }
+      case 'callout.style.set': {
+        const layer = requireLayer(draft.artboards, draft.sharedLayers, command.layerId);
+        if (layer.type !== 'callout') {
+          throw new EditorCommandError(
+            'WRONG_LAYER_TYPE',
+            `Layer "${command.layerId}" is not a callout layer.`,
+          );
+        }
+        Object.assign(layer, command.patch);
+        return;
+      }
       case 'shape.fill.set': {
         const layer = requireShape(
           requireLayer(draft.artboards, draft.sharedLayers, command.layerId),
@@ -1366,6 +1428,8 @@ export function commandLabel(command: DesignCommand): string {
       return 'Change layout constraints';
     case 'image.style.set':
       return 'Change image';
+    case 'callout.style.set':
+      return 'Change callout';
     case 'shape.fill.set':
     case 'shape.style.set':
       return 'Change shape';
@@ -1385,6 +1449,10 @@ export function commandLabel(command: DesignCommand): string {
       return 'Remove translation';
     case 'glossary.set':
       return 'Update glossary';
+    case 'artboard.background.paint.set':
+      return 'Change background';
+    case 'layer.provenance.set':
+      return 'Update provenance';
   }
 }
 

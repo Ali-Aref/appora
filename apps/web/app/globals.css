@@ -105,7 +105,26 @@
   }
 
   :focus-visible {
-    outline: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    :root {
+      --border: color-mix(in srgb, var(--foreground) 42%, transparent);
+      --muted-foreground: color-mix(in srgb, var(--foreground) 82%, transparent);
+    }
   }
 
   button,

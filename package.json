@@ -24,6 +24,8 @@
     "fixtures:assets": "pnpm --filter @appora/test-fixtures generate",
     "fixtures:goldens": "pnpm --filter @appora/worker goldens",
     "benchmark:renderer": "pnpm --filter @appora/worker benchmark",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
     "deps:up": "docker compose -f infra/docker-compose.yml up -d",
     "deps:down": "docker compose -f infra/docker-compose.yml down",
     "deps:logs": "docker compose -f infra/docker-compose.yml logs -f",

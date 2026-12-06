@@ -568,6 +568,85 @@ export const contentBlocks = pgTable('content_blocks', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 });
 
+export type AiConsentScope =
+  | 'headlines'
+  | 'translation'
+  | 'palette'
+  | 'design-review'
+  | 'sensitive-scan'
+  | 'template'
+  | 'background';
+
+export const aiConsents = pgTable(
+  'ai_consents',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    policyVersion: text('policy_version').notNull(),
+    scopes: jsonb('scopes').$type<AiConsentScope[]>().notNull().default([]),
+    grantedAt: timestamp('granted_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    uniqueIndex('ai_consents_workspace_user_unique').on(table.workspaceId, table.userId),
+    index('ai_consents_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+export type AiUsageStatus = 'success' | 'failed' | 'blocked';
+
+export const aiUsageEvents = pgTable(
+  'ai_usage_events',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    feature: text('feature').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    status: text('status').$type<AiUsageStatus>().notNull(),
+    promptTokens: integer('prompt_tokens').notNull().default(0),
+    completionTokens: integer('completion_tokens').notNull().default(0),
+    latencyMs: integer('latency_ms').notNull().default(0),
+    requestHash: text('request_hash').notNull().default(''),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('ai_usage_workspace_idx').on(table.workspaceId),
+    index('ai_usage_feature_idx').on(table.feature),
+    index('ai_usage_created_idx').on(table.createdAt),
+  ],
+);
+
+export const aiSuggestionDecisions = pgTable(
+  'ai_suggestion_decisions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    feature: text('feature').notNull(),
+    suggestionId: text('suggestion_id').notNull(),
+    decision: text('decision').$type<'accepted' | 'rejected' | 'undone'>().notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [index('ai_decisions_workspace_idx').on(table.workspaceId)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 export type WorkspaceMemberRow = typeof workspaceMembers.$inferSelect;
@@ -591,3 +670,6 @@ export type DeviceAssetVersionRow = typeof deviceAssetVersions.$inferSelect;
 export type PlatformTemplateRow = typeof platformTemplates.$inferSelect;
 export type PlatformTemplateVersionRow = typeof platformTemplateVersions.$inferSelect;
 export type ContentBlockRow = typeof contentBlocks.$inferSelect;
+export type AiConsentRow = typeof aiConsents.$inferSelect;
+export type AiUsageEventRow = typeof aiUsageEvents.$inferSelect;
+export type AiSuggestionDecisionRow = typeof aiSuggestionDecisions.$inferSelect;

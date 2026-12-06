@@ -22,8 +22,10 @@ blob-report/
 .env.*.local
 !.env.example
 
-# local data and generated render output
+# local data, backups and generated render output
 .data/
+.data.pre-restore-*/
+backups/
 apps/worker/out/
 render-output/
 

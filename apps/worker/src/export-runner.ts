@@ -204,7 +204,25 @@ export type RunExportJobOptions = {
   /** Override for tests and the local CLI. */
   snapshot?: ExportSnapshot;
   onProgress?: (result: ExportResultFile) => void;
+  /** Absolute deadline. Defaults to APPORA_EXPORT_JOB_TIMEOUT_MS from now. */
+  deadlineAt?: number;
 };
+
+function assertWithinBudget(deadlineAt: number, completedFiles: number): void {
+  const env = getWorkerEnv();
+  if (Date.now() > deadlineAt) {
+    throw new Error(
+      `Export exceeded its ${Math.round(env.APPORA_EXPORT_JOB_TIMEOUT_MS / 1000)}s budget after ${completedFiles} files.`,
+    );
+  }
+  const rss = process.memoryUsage.rss();
+  const limit = env.APPORA_EXPORT_MEMORY_MB * 1024 * 1024 * 0.9;
+  if (rss > limit) {
+    throw new Error(
+      `Render worker memory use ${Math.round(rss / 1024 / 1024)}MB is above the ${env.APPORA_EXPORT_MEMORY_MB}MB budget.`,
+    );
+  }
+}
 
 /**
  * Runs a single export job from its immutable snapshot. The function is
@@ -222,6 +240,16 @@ export async function runExportJob(
 
   const snapshot = options.snapshot ?? (await readSnapshot(jobId));
   const plan = buildExportPlan(snapshot);
+  if (plan.length > env.APPORA_EXPORT_MAX_FILES) {
+    throw new Error(
+      `Export plan has ${plan.length} files; the operational budget is ${env.APPORA_EXPORT_MAX_FILES}.`,
+    );
+  }
+  const totalPixels = plan.reduce((sum, item) => sum + item.width * item.height, 0);
+  if (totalPixels > env.APPORA_EXPORT_MAX_PIXELS) {
+    throw new Error('Export plan exceeds the configured total pixel budget.');
+  }
+  const deadlineAt = options.deadlineAt ?? Date.now() + env.APPORA_EXPORT_JOB_TIMEOUT_MS;
   const assets = await assetDataUrls(snapshot);
   const customFonts = await fontCss(snapshot);
   const totalFiles = plan.length;
@@ -288,6 +316,7 @@ export async function runExportJob(
 
   try {
     for (const item of plan) {
+      assertWithinBudget(deadlineAt, files.length);
       if (await wasCancelled(jobId)) {
         const cancelled: ExportResultFile = {
           ...base,

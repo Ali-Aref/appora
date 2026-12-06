@@ -33,11 +33,37 @@ export function PaintEditor({
       });
       return;
     }
+    if (next === 'radial-gradient') {
+      onChange({
+        type: 'radial-gradient',
+        center: [0.5, 0.5],
+        radius: 0.6,
+        stops: stopsOf(value),
+      });
+      return;
+    }
+    if (next === 'mesh-gradient') {
+      const base = firstStopColor(value);
+      onChange({
+        type: 'mesh-gradient',
+        background: base,
+        points: [
+          { x: 0.2, y: 0.2, color: '#6366F1', radius: 0.7 },
+          { x: 0.8, y: 0.3, color: '#22D3EE', radius: 0.6 },
+          { x: 0.5, y: 0.9, color: '#A855F7', radius: 0.8 },
+        ],
+      });
+      return;
+    }
     onChange({
-      type: 'radial-gradient',
-      center: [0.5, 0.5],
-      radius: 0.6,
-      stops: stopsOf(value),
+      type: 'pattern',
+      kind: 'dots',
+      background: firstStopColor(value),
+      color: '#FFFFFF',
+      size: 12,
+      spacing: 48,
+      thickness: 2,
+      opacity: 0.35,
     });
   }
 
@@ -53,6 +79,8 @@ export function PaintEditor({
           <option value="solid">Solid</option>
           <option value="linear-gradient">Linear gradient</option>
           <option value="radial-gradient">Radial gradient</option>
+          <option value="mesh-gradient">Mesh gradient</option>
+          <option value="pattern">Pattern</option>
         </select>
       </Field>
 
@@ -105,6 +133,185 @@ export function PaintEditor({
         </>
       ) : null}
 
+      {value.type === 'mesh-gradient' ? (
+        <>
+          <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+            <Field label="Background" htmlFor="paint-mesh-background">
+              <Input
+                id="paint-mesh-background"
+                value={value.background}
+                onChange={(event) => onChange({ ...value, background: event.target.value })}
+                className="h-8 font-mono text-[11px]"
+              />
+            </Field>
+            <ColorSwatch
+              value={value.background}
+              onChange={(background) => onChange({ ...value, background })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--muted-foreground)]">
+                Mesh points
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[9px]"
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    points: [
+                      ...value.points,
+                      { x: 0.5, y: 0.5, color: '#F97316', radius: 0.6 },
+                    ].slice(0, 24),
+                  })
+                }
+              >
+                <Plus aria-hidden /> Point
+              </Button>
+            </div>
+            {value.points.map((point, index) => (
+              <div key={index} className="grid grid-cols-[1fr_1fr_1fr_auto_auto] items-end gap-1">
+                <CompactNumber
+                  label="X"
+                  value={point.x}
+                  step={0.05}
+                  onChange={(x) =>
+                    onChange({
+                      ...value,
+                      points: value.points.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, x: Math.max(0, Math.min(1, x)) } : entry,
+                      ),
+                    })
+                  }
+                />
+                <CompactNumber
+                  label="Y"
+                  value={point.y}
+                  step={0.05}
+                  onChange={(y) =>
+                    onChange({
+                      ...value,
+                      points: value.points.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, y: Math.max(0, Math.min(1, y)) } : entry,
+                      ),
+                    })
+                  }
+                />
+                <CompactNumber
+                  label="R"
+                  value={point.radius}
+                  step={0.05}
+                  onChange={(radius) =>
+                    onChange({
+                      ...value,
+                      points: value.points.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, radius: Math.max(0.01, radius) } : entry,
+                      ),
+                    })
+                  }
+                />
+                <input
+                  aria-label={`Mesh point ${index + 1} colour`}
+                  type="color"
+                  value={/^#[0-9a-fA-F]{6}$/.test(point.color) ? point.color : '#FFFFFF'}
+                  onChange={(event) =>
+                    onChange({
+                      ...value,
+                      points: value.points.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, color: event.target.value } : entry,
+                      ),
+                    })
+                  }
+                  className="size-7 rounded border border-[var(--border)] bg-transparent"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove mesh point ${index + 1}`}
+                  className="rounded p-1 text-[var(--muted-foreground)] hover:text-[var(--danger)]"
+                  onClick={() =>
+                    onChange({
+                      ...value,
+                      points: value.points.filter((_, entryIndex) => entryIndex !== index),
+                    })
+                  }
+                >
+                  <Trash2 aria-hidden className="size-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {value.type === 'pattern' ? (
+        <div className="space-y-2">
+          <Field label="Pattern" htmlFor="paint-pattern-kind">
+            <select
+              id="paint-pattern-kind"
+              value={value.kind}
+              onChange={(event) =>
+                onChange({ ...value, kind: event.target.value as typeof value.kind })
+              }
+              className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+            >
+              <option value="dots">Dots</option>
+              <option value="grid">Grid</option>
+              <option value="diagonal">Diagonal</option>
+              <option value="cross">Crosshatch</option>
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Background" htmlFor="paint-pattern-background">
+              <Input
+                id="paint-pattern-background"
+                value={value.background}
+                onChange={(event) => onChange({ ...value, background: event.target.value })}
+                className="h-8 font-mono text-[11px]"
+              />
+            </Field>
+            <Field label="Ink" htmlFor="paint-pattern-color">
+              <Input
+                id="paint-pattern-color"
+                value={value.color}
+                onChange={(event) => onChange({ ...value, color: event.target.value })}
+                className="h-8 font-mono text-[11px]"
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <CompactNumber
+              label="Size"
+              value={value.size}
+              step={1}
+              onChange={(size) => onChange({ ...value, size: Math.max(1, size) })}
+            />
+            <CompactNumber
+              label="Spacing"
+              value={value.spacing}
+              step={2}
+              onChange={(spacing) => onChange({ ...value, spacing: Math.max(1, spacing) })}
+            />
+            <CompactNumber
+              label="Thickness"
+              value={value.thickness}
+              step={0.5}
+              onChange={(thickness) => onChange({ ...value, thickness: Math.max(0.5, thickness) })}
+            />
+            <CompactNumber
+              label="Opacity"
+              value={value.opacity}
+              step={0.05}
+              onChange={(opacity) =>
+                onChange({ ...value, opacity: Math.max(0, Math.min(1, opacity)) })
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+
       {value.type === 'radial-gradient' ? (
         <>
           <div className="grid grid-cols-3 gap-1.5">
@@ -135,13 +342,29 @@ export function PaintEditor({
 }
 
 function firstStopColor(paint: Paint): string {
-  if (paint.type === 'solid') return paint.color;
-  return paint.stops[0]?.color ?? '#6366F1';
+  switch (paint.type) {
+    case 'solid':
+      return paint.color;
+    case 'mesh-gradient':
+      return paint.points[0]?.color ?? paint.background;
+    case 'pattern':
+      return paint.color;
+    case 'linear-gradient':
+    case 'radial-gradient':
+      return paint.stops[0]?.color ?? '#6366F1';
+  }
 }
 
 function stopsOf(paint: Paint): { offset: number; color: string }[] {
-  if (paint.type === 'solid') return fallbackStops;
-  return paint.stops.length >= 2 ? paint.stops : fallbackStops;
+  switch (paint.type) {
+    case 'solid':
+    case 'mesh-gradient':
+    case 'pattern':
+      return fallbackStops;
+    case 'linear-gradient':
+    case 'radial-gradient':
+      return paint.stops.length >= 2 ? paint.stops : fallbackStops;
+  }
 }
 
 function StopList({

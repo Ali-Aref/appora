@@ -28,7 +28,7 @@ export async function enqueueExport(jobId: string): Promise<'redis' | 'local'> {
         'render-export',
         { jobId },
         {
-          attempts: 3,
+          attempts: env.APPORA_EXPORT_MAX_ATTEMPTS,
           backoff: { type: 'exponential', delay: 2_000 },
           removeOnComplete: 100,
           removeOnFail: 200,
@@ -99,8 +99,5 @@ async function spawnLocalExport(jobId: string): Promise<void> {
   // Give operators a small breadcrumb without failing the request: the job row
   // remains queued and the status endpoint reports the stalled job honestly.
   const database = await db();
-  await database
-    .update(exportJobs)
-    .set({ updatedAt: new Date() })
-    .where(eq(exportJobs.id, jobId));
+  await database.update(exportJobs).set({ updatedAt: new Date() }).where(eq(exportJobs.id, jobId));
 }

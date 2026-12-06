@@ -28,7 +28,36 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(20 * 1024 * 1024),
+  APPORA_MAX_JSON_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(25 * 1024 * 1024),
   APPORA_RENDER_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  /** Operational safety limits (not subscription tiers). */
+  APPORA_MAX_ACTIVE_EXPORTS_PER_USER: z.coerce.number().int().min(1).max(10).default(2),
+  APPORA_MAX_EXPORT_FILES: z.coerce.number().int().min(1).max(1000).default(216),
+  APPORA_MAX_EXPORT_PIXELS: z.coerce.number().int().min(1).default(1_200_000_000),
+  APPORA_EXPORT_RATE_LIMIT: z.coerce.number().int().min(1).default(12),
+  APPORA_EXPORT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  APPORA_UPLOAD_RATE_LIMIT: z.coerce.number().int().min(1).default(60),
+  APPORA_AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
+  APPORA_AI_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+  /** Optional AI assistance. Disabled or unconfigured means deterministic local helpers only. */
+  AI_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  AI_PROVIDER: z.enum(['local', 'openai-compatible']).default('local'),
+  AI_BASE_URL: z.string().url().optional(),
+  AI_API_KEY: z.string().min(1).optional(),
+  AI_MODEL: z.string().min(1).max(120).default('appora-deterministic-v1'),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(20_000),
+  AI_MAX_RETRIES: z.coerce.number().int().min(0).max(4).default(2),
+  AI_REQUIRE_CONSENT: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   /** Comma-separated emails granted the platform administrator role on sign-up. */
   ADMIN_EMAILS: z.string().default(''),
 });
@@ -49,6 +78,24 @@ function buildEnv(): AppEnv {
       '[appora] AUTH_SECRET is using the development default. Set AUTH_SECRET before deploying to production.',
     );
   }
+  if (value.NODE_ENV === 'production') {
+    const problems: string[] = [];
+    if (value.AUTH_SECRET === DEV_AUTH_SECRET)
+      problems.push('AUTH_SECRET is the development default');
+    if (!value.DATABASE_URL)
+      problems.push('DATABASE_URL is not set (production uses local PGlite)');
+    if (!value.REDIS_URL)
+      problems.push('REDIS_URL is not set (exports fall back to a local runner)');
+    if (value.AI_ENABLED && value.AI_PROVIDER === 'openai-compatible' && !value.AI_API_KEY) {
+      problems.push('AI_PROVIDER is openai-compatible but AI_API_KEY is missing');
+    }
+    if (value.AI_PROVIDER === 'openai-compatible' && !value.AI_BASE_URL) {
+      problems.push('AI_BASE_URL is required for openai-compatible providers');
+    }
+    if (problems.length > 0) {
+      console.warn(`[appora] Production configuration review: ${problems.join('; ')}.`);
+    }
+  }
   return value;
 }
 
@@ -67,5 +114,12 @@ export function serviceStatus() {
     queue: env.REDIS_URL ? 'configured' : 'not-configured',
     objectStorage: env.S3_BUCKET ? 's3-interface' : 'local-private',
     auth: env.AUTH_SECRET === DEV_AUTH_SECRET ? 'development-default-secret' : 'configured',
+    ai: !env.AI_ENABLED
+      ? 'disabled'
+      : env.AI_PROVIDER === 'local'
+        ? 'local-deterministic'
+        : env.AI_API_KEY
+          ? 'remote-configured'
+          : 'remote-missing-credentials',
   } as const;
 }

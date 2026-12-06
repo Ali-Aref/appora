@@ -413,4 +413,57 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 6,
+    name: 'AI consent, usage monitoring and suggestion decisions',
+    sql: `
+      CREATE TABLE IF NOT EXISTS ai_consents (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        policy_version text NOT NULL,
+        scopes jsonb NOT NULL DEFAULT '[]'::jsonb,
+        granted_at timestamptz NOT NULL DEFAULT now(),
+        revoked_at timestamptz
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS ai_consents_workspace_user_unique
+        ON ai_consents (workspace_id, user_id);
+      CREATE INDEX IF NOT EXISTS ai_consents_workspace_idx ON ai_consents (workspace_id);
+
+      CREATE TABLE IF NOT EXISTS ai_usage_events (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        feature text NOT NULL,
+        provider text NOT NULL,
+        model text NOT NULL,
+        status text NOT NULL,
+        prompt_tokens integer NOT NULL DEFAULT 0,
+        completion_tokens integer NOT NULL DEFAULT 0,
+        latency_ms integer NOT NULL DEFAULT 0,
+        request_hash text NOT NULL DEFAULT '',
+        error text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT ai_usage_events_status_check CHECK (status IN ('success', 'failed', 'blocked'))
+      );
+      CREATE INDEX IF NOT EXISTS ai_usage_workspace_idx ON ai_usage_events (workspace_id);
+      CREATE INDEX IF NOT EXISTS ai_usage_feature_idx ON ai_usage_events (feature);
+      CREATE INDEX IF NOT EXISTS ai_usage_created_idx ON ai_usage_events (created_at);
+
+      CREATE TABLE IF NOT EXISTS ai_suggestion_decisions (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        feature text NOT NULL,
+        suggestion_id text NOT NULL,
+        decision text NOT NULL,
+        metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT ai_suggestion_decisions_decision_check
+          CHECK (decision IN ('accepted', 'rejected', 'undone'))
+      );
+      CREATE INDEX IF NOT EXISTS ai_decisions_workspace_idx
+        ON ai_suggestion_decisions (workspace_id);
+    `,
+  },
 ];

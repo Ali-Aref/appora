@@ -73,6 +73,7 @@ const adminNav = [
   { href: '/admin/assets', label: 'Private assets', icon: Boxes },
   { href: '/admin/content', label: 'Content', icon: FileText },
   { href: '/admin/audit', label: 'Audit log', icon: ShieldCheck },
+  { href: '/admin/ai', label: 'AI usage', icon: Sparkles },
   { href: '/admin/diagnostics', label: 'Diagnostics', icon: Cpu },
 ] as const;
 

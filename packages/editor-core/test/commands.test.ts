@@ -673,6 +673,31 @@ describe('localization commands', () => {
     expect(value.artboards[0]?.layers[0]).not.toHaveProperty('mirror');
   });
 
+  it('applies v2 background paint and provenance commands', () => {
+    const source = document();
+    const artboardId = source.artboards[0]!.id;
+    let value = applyDesignCommand(source, {
+      type: 'artboard.background.paint.set',
+      artboardId,
+      paint: {
+        type: 'mesh-gradient',
+        background: '#0B1020',
+        points: [{ x: 0.5, y: 0.5, color: '#6366F1', radius: 0.6 }],
+      },
+      provenance: { source: 'ai', provider: 'appora-local', license: 'original-generated' },
+    });
+    expect(value.artboards[0]?.background.type).toBe('mesh-gradient');
+    expect(value.artboards[0]?.backgroundProvenance).toMatchObject({ source: 'ai' });
+
+    value = applyDesignCommand(value, {
+      type: 'artboard.background.paint.set',
+      artboardId,
+      paint: { type: 'solid', color: '#FFFFFF' },
+    });
+    expect(value.artboards[0]?.background).toEqual({ type: 'solid', color: '#FFFFFF' });
+    expect(value.artboards[0]?.backgroundProvenance).toBeUndefined();
+  });
+
   it('labels localization commands and merges translation edits', () => {
     expect(
       commandLabel({

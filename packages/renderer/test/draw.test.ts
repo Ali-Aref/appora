@@ -5,6 +5,8 @@ import {
   linearGradient,
   makeShape,
   makeText,
+  meshGradient,
+  patternPaint,
   radialGradient,
   solid,
   type DesignDocument,
@@ -489,5 +491,116 @@ describe('panorama slices', () => {
     });
     expect(first.calls.find((call) => call.name === 'translate')?.args).toEqual([120, 0]);
     expect(second.calls.find((call) => call.name === 'translate')?.args).toEqual([120, 0]);
+  });
+});
+
+describe('sprint 12 advanced visual effects', () => {
+  it('draws mesh/pattern paints, filters, redactions, perspective and callouts', () => {
+    const doc = document();
+    const artboard = doc.artboards[0]!;
+    artboard.background = meshGradient('#0B1020', [
+      { x: 0.2, y: 0.2, color: '#6366F1' },
+      { x: 0.8, y: 0.4, color: '#22D3EE' },
+    ]);
+    artboard.layers = [
+      makeShape('pattern', 'Pattern', {
+        width: 300,
+        height: 200,
+        fill: patternPaint({
+          kind: 'dots',
+          background: '#0B1020',
+          color: '#FFFFFF',
+          size: 8,
+          spacing: 32,
+        }),
+      }),
+      {
+        id: 'filtered',
+        name: 'Filtered image',
+        type: 'image',
+        visible: true,
+        locked: false,
+        opacity: 1,
+        panorama: false,
+        transform: { x: 40, y: 40, rotation: 0, scaleX: 1, scaleY: 1 },
+        assetId: 'asset',
+        width: 400,
+        height: 300,
+        fit: 'cover',
+        radius: 0,
+        mask: 'none',
+        filters: {
+          brightness: 1.1,
+          contrast: 0.9,
+          saturate: 1.2,
+          blur: 1,
+          grayscale: 0,
+          sepia: 0,
+          hueRotate: 10,
+        },
+        redactions: [
+          {
+            id: 'redact',
+            x: 0.1,
+            y: 0.1,
+            width: 0.4,
+            height: 0.2,
+            mode: 'pixelate',
+            strength: 8,
+            color: '#0B1020',
+            radius: 4,
+          },
+        ],
+      },
+      {
+        id: 'perspective',
+        name: 'Perspective device',
+        type: 'device',
+        visible: true,
+        locked: false,
+        opacity: 1,
+        panorama: false,
+        transform: { x: 500, y: 40, rotation: 0, scaleX: 1, scaleY: 1 },
+        deviceId: 'phone-pro-67',
+        deviceVersion: 1,
+        captureAssetId: 'asset',
+        width: 300,
+        orientation: 'portrait',
+        fit: 'cover',
+        showShadow: false,
+        perspective: { rotateX: 10, rotateY: -18, rotateZ: 4, depth: 900 },
+      },
+      {
+        id: 'callout',
+        name: 'Feature callout',
+        type: 'callout',
+        visible: true,
+        locked: false,
+        opacity: 1,
+        panorama: false,
+        transform: { x: 900, y: 400, rotation: 0, scaleX: 1, scaleY: 1 },
+        sourceLayerId: 'filtered',
+        width: 260,
+        height: 260,
+        zoom: 3,
+        shape: 'circle',
+        cornerRadius: 24,
+        borderColor: '#FFFFFF',
+        borderWidth: 6,
+        showConnector: true,
+        connectorColor: '#FFFFFF',
+        label: 'Detail',
+      },
+    ];
+    const ctx = new RecordingContext();
+    const result = drawArtboard(ctx as unknown as CanvasRenderingContext2D, doc, artboard, {
+      assets,
+    });
+    expect(result.warnings).toEqual([]);
+    const names = ctx.calls.map((call) => call.name);
+    expect(names).toContain('drawImage');
+    expect(names).toContain('setLineDash');
+    expect(names).toContain('fillText');
+    expect(names.filter((name) => name === 'drawImage').length).toBeGreaterThanOrEqual(3);
   });
 });

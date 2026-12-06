@@ -7,6 +7,9 @@ import {
 } from '@/lib/server/services/assets';
 import { resolveWorkspace } from '@/lib/server/workspace';
 import { ValidationError } from '@/lib/server/errors';
+import { enforceRateLimit } from '@/lib/server/rate-limit';
+import { assertSameOrigin } from '@/lib/server/request-security';
+import { env } from '@/lib/env';
 
 export const runtime = 'nodejs';
 
@@ -32,7 +35,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
     const user = await requireApiUser();
+    enforceRateLimit({
+      key: `upload:${user.id}`,
+      limit: env.APPORA_UPLOAD_RATE_LIMIT,
+      windowMs: 60 * 60 * 1000,
+      message: 'Upload limit reached for this hour. Try again later.',
+    });
     const contentType = request.headers.get('content-type') ?? '';
     if (!contentType.toLowerCase().includes('multipart/form-data')) {
       throw new ValidationError('Upload files as multipart/form-data.');

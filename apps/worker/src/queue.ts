@@ -65,12 +65,13 @@ export async function enqueueRenderJob(payload: RenderJob): Promise<string> {
 export async function enqueueExportJob(jobId: string): Promise<string> {
   const connection = createConnection();
   const queue = new Queue<{ jobId: string }>(EXPORT_QUEUE, { connection });
+  const maxAttempts = getWorkerEnv().APPORA_EXPORT_MAX_ATTEMPTS;
   try {
     const job = await queue.add(
       'render-export',
       { jobId },
       {
-        attempts: 3,
+        attempts: maxAttempts,
         backoff: { type: 'exponential', delay: 2_000 },
         removeOnComplete: 100,
         removeOnFail: 200,

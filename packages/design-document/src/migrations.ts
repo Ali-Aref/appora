@@ -20,7 +20,19 @@ export type DocumentMigration = {
  *  - preserve unknown user data where possible and document intentional drops;
  *  - add a fixture at the old version plus a round-trip test.
  */
-export const documentMigrations: readonly DocumentMigration[] = [];
+export const documentMigrations: readonly DocumentMigration[] = [
+  {
+    from: 1,
+    to: 2,
+    description:
+      'Additive visual effects v2: mesh/pattern paints, filters, redactions, callouts, perspective and provenance.',
+    migrate: (input) => {
+      const next = JSON.parse(JSON.stringify(input)) as RawDocument;
+      next.schemaVersion = 2;
+      return next;
+    },
+  },
+];
 
 export type DesignDocumentErrorCode =
   | 'INVALID_JSON'

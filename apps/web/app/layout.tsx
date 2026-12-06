@@ -46,9 +46,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
+        <a
+          href="#main-content"
+          className="sr-only z-[100] rounded-md bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--accent-foreground)] focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        >
+          Skip to content
+        </a>
         <ThemeProvider>
           <TooltipProvider delayDuration={250}>
-            {children}
+            <div id="main-content" tabIndex={-1}>
+              {children}
+            </div>
             <ThemedToaster />
           </TooltipProvider>
         </ThemeProvider>

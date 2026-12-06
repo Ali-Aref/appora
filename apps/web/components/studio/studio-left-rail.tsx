@@ -25,6 +25,7 @@ import {
   Languages,
   Palette,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ import { LayerList } from './layer-list';
 import { ArtboardThumbnail } from './artboard-thumbnail';
 import { StudioBrandPanel } from './studio-brand-panel';
 import { StudioLocalizationPanel } from './studio-localization-panel';
+import { StudioAiPanel } from './studio-ai-panel';
 import { CaptureReplacementPanel } from './capture-replacement-panel';
 
 const tabs = [
@@ -45,6 +47,7 @@ const tabs = [
   { id: 'devices', label: 'Devices', icon: Frame },
   { id: 'brand', label: 'Brand', icon: Palette },
   { id: 'locales', label: 'Locale', icon: Languages },
+  { id: 'ai', label: 'AI', icon: Sparkles },
 ] as const;
 
 type TabId = (typeof tabs)[number]['id'];
@@ -109,6 +112,7 @@ export function StudioLeftRail() {
       {tab === 'devices' ? <DevicesPanel /> : null}
       {tab === 'brand' ? <StudioBrandPanel /> : null}
       {tab === 'locales' ? <StudioLocalizationPanel /> : null}
+      {tab === 'ai' ? <StudioAiPanel /> : null}
       {tab === 'assets' ? (
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
           <PanelTitle className="text-xs">
