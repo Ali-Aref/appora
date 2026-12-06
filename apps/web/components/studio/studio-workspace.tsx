@@ -171,7 +171,7 @@ export function StudioWorkspace() {
           </Button>
         </div>
       ) : null}
-      {mode === 'project' && (saveState === 'error' || saveState === 'conflict') && saveError ? (
+      {mode !== 'demo' && (saveState === 'error' || saveState === 'conflict') && saveError ? (
         <div
           role="alert"
           className="border-[var(--danger)]/20 flex flex-wrap items-center gap-2 border-b bg-[var(--danger-soft)] px-3 py-2 text-[11px] text-[var(--danger)]"

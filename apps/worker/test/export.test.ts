@@ -183,4 +183,41 @@ describe('export runner', () => {
     ]);
     expect(result.manifest?.files.map((file) => file.locale)).toEqual(['en-US', 'fa-IR']);
   });
+
+  it('reuses a matching baseline output and validates its checksum', async () => {
+    const baselineSnapshot = { ...makeSnapshot(), jobId: 'exp_worker_reuse_baseline' };
+    const baseline = await runExportJob(baselineSnapshot.jobId, { snapshot: baselineSnapshot });
+    expect(baseline.status).toBe('completed');
+    const file = baseline.files[0]!;
+
+    const nextSnapshot: ExportSnapshot = {
+      ...makeSnapshot(),
+      jobId: 'exp_worker_reuse_next',
+      reuse: [
+        {
+          path: file.path,
+          baselineJobId: baselineSnapshot.jobId,
+          checksum: file.checksum,
+          bytes: file.bytes,
+          format: file.format,
+          width: file.width,
+          height: file.height,
+        },
+      ],
+    };
+    const reused = await runExportJob(nextSnapshot.jobId, { snapshot: nextSnapshot });
+    expect(reused.status).toBe('completed');
+    expect(reused.files[0]?.reused).toBe(true);
+    expect(reused.files[0]?.checksum).toBe(file.checksum);
+    expect(reused.manifest?.files[0]?.reused).toBe(true);
+
+    const tampered: ExportSnapshot = {
+      ...nextSnapshot,
+      jobId: 'exp_worker_reuse_tampered',
+      reuse: [{ ...nextSnapshot.reuse![0]!, checksum: '0'.repeat(64) }],
+    };
+    const rendered = await runExportJob(tampered.jobId, { snapshot: tampered });
+    expect(rendered.status).toBe('completed');
+    expect(rendered.files[0]?.reused).toBeUndefined();
+  });
 });

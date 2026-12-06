@@ -17,12 +17,15 @@ export const metadata: Metadata = {
 
 export default async function ProjectStudioPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ projectId: string }>;
+  searchParams: Promise<{ release?: string }>;
 }) {
   const user = await requireUser();
   const { projectId } = await params;
-  const detail = await withPageAccess(() => getProjectDetail(user.id, projectId));
+  const { release: releaseId } = await searchParams;
+  const detail = await withPageAccess(() => getProjectDetail(user.id, projectId, releaseId));
   if (!detail.release || !detail.revision) notFound();
   const [assets, brandKits, fonts] = await Promise.all([
     listProjectAssets(user.id, projectId),

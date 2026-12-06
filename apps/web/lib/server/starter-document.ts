@@ -164,6 +164,7 @@ export function createStarterDocument(input: {
         description: 'Primary dashboard capture used by the starter phone frame.',
         assetIds: [input.captureAssetId],
         platform: 'universal',
+        semanticKey: 'dashboard',
       },
     ],
     strings: [],

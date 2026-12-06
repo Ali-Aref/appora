@@ -21,6 +21,7 @@ import {
   CircleHelp,
   Download,
   FolderKanban,
+  HardDrive,
   LayoutDashboard,
   LayoutTemplate,
   LogOut,
@@ -198,6 +199,14 @@ export function DashboardShell({
           >
             <Sparkles aria-hidden className="size-3.5" />
             Studio demo
+          </Link>
+          <Link
+            href="/local"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium text-[var(--muted-foreground)] outline-none transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] focus-visible:ring-[3px] focus-visible:ring-[var(--focus-ring)]"
+          >
+            <HardDrive aria-hidden className="size-3.5" />
+            Local-only
           </Link>
           <Link
             href="/admin"

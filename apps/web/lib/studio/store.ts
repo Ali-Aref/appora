@@ -100,6 +100,16 @@ export type StudioInitialState =
       assets: StudioAsset[];
       brandKits?: StudioBrandKit[];
       fonts?: StudioBrandFont[];
+    }
+  | {
+      mode: 'local';
+      project: { id: string; name: string; workspaceId: string };
+      release: { id: string; name: string; version: string };
+      document: DesignDocument;
+      revision: number;
+      assets: StudioAsset[];
+      brandKits?: StudioBrandKit[];
+      fonts?: StudioBrandFont[];
     };
 
 export type StudioDraft = {
@@ -109,7 +119,7 @@ export type StudioDraft = {
 };
 
 export type StudioState = {
-  mode: 'demo' | 'project';
+  mode: 'demo' | 'project' | 'local';
   fixtureId: string;
   project: { id: string; name: string; workspaceId: string } | null;
   release: { id: string; name: string; version: string } | null;
@@ -295,12 +305,16 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
   let transactionStart: DesignDocument | null = null;
   let clipboard: Layer[] = [];
   const isProject = initial.mode === 'project';
+  const isLocal = initial.mode === 'local';
+  const canPersist = isProject || isLocal;
 
   return createStore<StudioState>((set, get) => {
     function draftKey(): string {
       const state = get();
       if (state.mode === 'project' && state.release)
         return `appora:studio:draft:release:${state.release.id}`;
+      if (state.mode === 'local' && state.project)
+        return `appora:studio:draft:local:${state.project.id}`;
       return `appora:studio:draft:fixture:${state.fixtureId}`;
     }
 
@@ -355,7 +369,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
     }
 
     function scheduleSave(delay = 1200) {
-      if (!isProject) return;
+      if (!canPersist) return;
       if (autosaveTimer) clearTimeout(autosaveTimer);
       autosaveTimer = setTimeout(() => {
         void get().saveNow();
@@ -401,6 +415,47 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
 
     async function performSave() {
       const state = get();
+      if (state.mode === 'local') {
+        if (inFlight) {
+          queued = true;
+          return;
+        }
+        inFlight = true;
+        const versionAtStart = editVersion;
+        set({ saveState: 'saving', saveError: null });
+        try {
+          const { saveLocalDocument } = await import('@/lib/local/db');
+          if (!state.project) throw new Error('Local project metadata is missing.');
+          const saved = await saveLocalDocument({
+            projectId: state.project.id,
+            document: get().document,
+          });
+          const stillDirty = editVersion !== versionAtStart;
+          set({
+            saveState: stillDirty ? 'unsaved' : 'saved',
+            saveError: null,
+            lastSavedAt: new Date(saved.updatedAt).getTime(),
+            draftAvailable: false,
+          });
+          if (!stillDirty) clearDraft();
+          if (stillDirty) scheduleSave(300);
+        } catch (error) {
+          set({
+            saveState: 'error',
+            saveError:
+              error instanceof Error
+                ? error.message
+                : 'Could not save to local browser storage. It may be full.',
+          });
+        } finally {
+          inFlight = false;
+          if (queued) {
+            queued = false;
+            if (get().saveState === 'unsaved') void get().saveNow();
+          }
+        }
+        return;
+      }
       if (state.mode !== 'project' || !state.release) return;
       if (inFlight) {
         queued = true;
@@ -475,14 +530,14 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
     return {
       mode: initial.mode,
       fixtureId: initial.mode === 'demo' ? initial.fixtureId : '',
-      project: initial.mode === 'project' ? initial.project : null,
-      release: initial.mode === 'project' ? initial.release : null,
+      project: initial.mode === 'demo' ? null : initial.project,
+      release: initial.mode === 'demo' ? null : initial.release,
       document: history.document,
-      revision: initial.mode === 'project' ? initial.revision : 0,
+      revision: initial.mode === 'demo' ? 0 : initial.revision,
       assets:
-        initial.mode === 'project'
-          ? initial.assets
-          : (initial.assets ?? fixtureAssets(initial.fixtureId)),
+        initial.mode === 'demo'
+          ? (initial.assets ?? fixtureAssets(initial.fixtureId))
+          : initial.assets,
       brandKits: initial.brandKits ?? [],
       fonts: initial.fonts ?? [],
       artboardIndex: 0,
@@ -494,7 +549,7 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
       canRedo: false,
       undoLabel: undefined,
       redoLabel: undefined,
-      saveState: initial.mode === 'project' ? 'saved' : 'demo',
+      saveState: initial.mode === 'demo' ? 'demo' : 'saved',
       saveError: null,
       conflictRevision: null,
       lastSavedAt: null,
@@ -597,13 +652,9 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
           set({ artboardIndex: index, selectedLayerId: null, selectedLayerIds: [] });
           return;
         }
-        const artboard = createFeatureGraphicArtboard(
-          state.document.artboards[0]?.background,
-        );
+        const artboard = createFeatureGraphicArtboard(state.document.artboards[0]?.background);
         const index = state.document.artboards.length;
-        runCommands('Add feature graphic', [
-          { type: 'artboard.add', artboard, index },
-        ]);
+        runCommands('Add feature graphic', [{ type: 'artboard.add', artboard, index }]);
         set({ artboardIndex: index, selectedLayerId: null, selectedLayerIds: [] });
       },
 
@@ -1055,6 +1106,38 @@ export function createStudioStore(initial: StudioInitialState): StudioStore {
 
       reloadLatest: async () => {
         const state = get();
+        if (state.mode === 'local') {
+          if (!state.project) return;
+          if (autosaveTimer) clearTimeout(autosaveTimer);
+          try {
+            const { readLocalProject } = await import('@/lib/local/db');
+            const loaded = await readLocalProject(state.project.id);
+            if (!loaded) throw new Error('This local project no longer exists.');
+            history.reset(parseDesignDocument(loaded.project.document));
+            editVersion += 1;
+            clearDraft();
+            set({
+              ...snapshot(history),
+              revision: loaded.project.document.revision,
+              saveState: 'saved',
+              saveError: null,
+              conflictRevision: null,
+              artboardIndex: 0,
+              selectedLayerId: null,
+              selectedLayerIds: [],
+              lastSavedAt: Date.now(),
+              draftAvailable: false,
+              activeVariantId: null,
+            });
+          } catch (error) {
+            set({
+              saveState: 'error',
+              saveError:
+                error instanceof Error ? error.message : 'Could not reload the local project.',
+            });
+          }
+          return;
+        }
         if (state.mode !== 'project' || !state.release) return;
         if (autosaveTimer) clearTimeout(autosaveTimer);
         const response = await fetch(`/api/v1/releases/${state.release.id}/document`);

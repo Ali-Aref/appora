@@ -24,6 +24,8 @@ export const exportRequestSchema = z.object({
     .default('en-US'),
   /** Sprint 08: one job can render multiple locales in physical folder order. */
   locales: z.array(z.string().min(2).max(35)).min(1).max(32).optional(),
+  /** Sprint 09: reuse unchanged outputs from this completed job. */
+  baselineJobId: z.string().min(1).max(128).optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 
@@ -107,6 +109,7 @@ export type ExportSnapshot = {
   appPlatform: StorePlatform | 'universal';
   releaseId: string;
   releaseVersion: string;
+  releaseName?: string;
   revisionId: string;
   revision: number;
   createdBy: string;
@@ -117,6 +120,18 @@ export type ExportSnapshot = {
   request: ExportRequest;
   specifications: ExportSpecificationSnapshot[];
   targets: ExportTargetSnapshot[];
+  /** Dependency hash per planned output, used for selective regeneration. */
+  dependencyHashes?: Record<string, string>;
+  /** Files copied from a prior job because their dependency hash matched. */
+  reuse?: {
+    path: string;
+    baselineJobId: string;
+    checksum: string;
+    bytes: number;
+    format: ExportFormat;
+    width: number;
+    height: number;
+  }[];
 };
 
 export const exportSnapshotSchema = z.object({
@@ -130,6 +145,7 @@ export const exportSnapshotSchema = z.object({
   appPlatform: z.enum(['ios', 'android', 'universal']),
   releaseId: z.string().min(1),
   releaseVersion: z.string().min(1),
+  releaseName: z.string().min(1).optional(),
   revisionId: z.string().min(1),
   revision: z.number().int().min(0),
   createdBy: z.string().min(1),
@@ -177,6 +193,20 @@ export const exportSnapshotSchema = z.object({
       storeName: z.string().min(1),
     }),
   ),
+  dependencyHashes: z.record(z.string(), z.string()).optional(),
+  reuse: z
+    .array(
+      z.object({
+        path: z.string().min(1),
+        baselineJobId: z.string().min(1),
+        checksum: z.string().min(1),
+        bytes: z.number().int().nonnegative(),
+        format: z.enum(['png', 'jpeg']),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      }),
+    )
+    .optional(),
 });
 
 export type ExportArtboardKind = 'screenshot' | 'feature-graphic';
@@ -215,6 +245,8 @@ export type ExportFileResult = {
   width: number;
   height: number;
   format: ExportFormat;
+  /** True when the bytes were reused from a previous matching job. */
+  reused?: boolean;
 };
 
 export type ExportManifestFile = {
@@ -235,6 +267,8 @@ export type ExportManifestFile = {
   format: ExportFormat;
   bytes: number;
   sha256: string;
+  /** True when an unchanged output was reused from a prior job. */
+  reused?: boolean;
 };
 
 export type ExportManifest = {

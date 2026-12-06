@@ -22,10 +22,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AssetUploader } from '@/components/workspace/asset-uploader';
 import { EntityActions } from '@/components/workspace/entity-actions';
+import { ExportHistory } from '@/components/workspace/export-history';
+import { ReleaseManager } from '@/components/workspace/release-manager';
 import { relativeTime } from '@/lib/format';
 import { withPageAccess } from '@/lib/server/page-access';
 import { requireUser } from '@/lib/server/session';
 import { listProjectAssets } from '@/lib/server/services/assets';
+import { listReleases } from '@/lib/server/services/releases';
 import { getProjectDetail } from '@/lib/server/services/projects';
 
 export const metadata: Metadata = { title: 'Project' };
@@ -43,6 +46,7 @@ export default async function ProjectDetailPage({
   const detail = await withPageAccess(() => getProjectDetail(user.id, projectId));
   if (query.workspace && query.workspace !== detail.project.workspaceId) notFound();
   const assets = await listProjectAssets(user.id, projectId);
+  const releases = await listReleases(user.id, projectId, { includeArchived: true });
   const starter = assets.find((asset) => asset.kind === 'starter');
 
   return (
@@ -111,18 +115,24 @@ export default async function ProjectDetailPage({
               ].map((item) => (
                 <div key={item.label} className="rounded-lg border border-[var(--border)] p-3">
                   <item.icon aria-hidden className="size-4 text-[var(--accent)]" />
-                  <p className="mt-2 text-[12px] font-medium text-[var(--foreground)]">{item.label}</p>
-                  <p className="mt-0.5 text-[10px] leading-4 text-[var(--muted-foreground)]">{item.body}</p>
+                  <p className="mt-2 text-[12px] font-medium text-[var(--foreground)]">
+                    {item.label}
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-4 text-[var(--muted-foreground)]">
+                    {item.body}
+                  </p>
                 </div>
               ))}
             </div>
             <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3">
               <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--foreground)]">
-                <FolderKanban aria-hidden className="size-3 text-[var(--accent)]" /> App relationship
+                <FolderKanban aria-hidden className="size-3 text-[var(--accent)]" /> App
+                relationship
               </p>
               <p className="mt-1 text-[10px] leading-4 text-[var(--muted-foreground)]">
-                This project belongs to <strong>{detail.app.name}</strong> in the same private workspace.
-                Deleting the app removes its projects; assets remain in the workspace asset library.
+                This project belongs to <strong>{detail.app.name}</strong> in the same private
+                workspace. Deleting the app removes its projects; assets remain in the workspace
+                asset library.
               </p>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -150,7 +160,10 @@ export default async function ProjectDetailPage({
             {assets.length > 0 ? (
               <div className="grid grid-cols-3 gap-2">
                 {assets.slice(0, 6).map((asset) => (
-                  <figure key={asset.id} className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]">
+                  <figure
+                    key={asset.id}
+                    className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-muted)]"
+                  >
                     <img
                       src={asset.thumbnailUrl}
                       alt={asset.originalName}
@@ -173,12 +186,44 @@ export default async function ProjectDetailPage({
             />
             {starter ? (
               <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
-                The starter sample is clearly labelled demo content. Replace it in the studio to preserve
-                an authentic app capture.
+                The starter sample is clearly labelled demo content. Replace it in the studio to
+                preserve an authentic app capture.
               </p>
             ) : null}
           </PanelBody>
         </Panel>
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <ReleaseManager
+          projectId={detail.project.id}
+          currentReleaseId={detail.release?.id ?? ''}
+          initialReleases={releases.map((release) => ({
+            id: release.id,
+            projectId: release.projectId,
+            name: release.name,
+            version: release.version,
+            notes: release.notes,
+            status: release.status,
+            isInitial: release.isInitial,
+            latestRevision: release.latestRevision,
+            revisionCount: release.revisionCount,
+            checkpointCount: release.checkpointCount,
+            exportCount: release.exportCount,
+            createdAt: release.createdAt.toISOString(),
+            updatedAt: release.updatedAt.toISOString(),
+          }))}
+          assets={assets.map((asset) => ({
+            id: asset.id,
+            originalName: asset.originalName,
+            width: asset.width,
+            height: asset.height,
+            contentUrl: asset.contentUrl,
+            thumbnailUrl: asset.thumbnailUrl,
+            kind: asset.kind,
+          }))}
+        />
+        <ExportHistory projectId={detail.project.id} />
       </div>
     </div>
   );

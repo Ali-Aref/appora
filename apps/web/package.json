@@ -23,6 +23,7 @@
     "@appora/localization-core": "workspace:*",
     "@appora/store-specs": "workspace:*",
     "@appora/renderer": "workspace:*",
+    "@appora/release-core": "workspace:*",
     "@appora/test-fixtures": "workspace:*",
     "@appora/ui": "workspace:*",
     "bcryptjs": "^3.0.3",

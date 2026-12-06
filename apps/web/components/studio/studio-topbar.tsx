@@ -79,6 +79,8 @@ export function StudioTopbar() {
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const mode = useStudio((state) => state.mode);
+  const isLocal = mode === 'local';
   const isProject = Boolean(project && release);
 
   function safeName(): string {
@@ -172,14 +174,18 @@ export function StudioTopbar() {
             asChild
             variant="ghost"
             size="icon-sm"
-            aria-label={isProject ? 'Back to project' : 'Back to home'}
+            aria-label={
+              isProject ? (isLocal ? 'Back to local projects' : 'Back to project') : 'Back to home'
+            }
           >
-            <Link href={project ? `/dashboard/projects/${project.id}` : '/'}>
+            <Link href={project ? (isLocal ? '/local' : `/dashboard/projects/${project.id}`) : '/'}>
               {project ? <FolderOpen aria-hidden /> : <Home aria-hidden />}
             </Link>
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{isProject ? 'Back to project' : 'Home'}</TooltipContent>
+        <TooltipContent>
+          {isProject ? (isLocal ? 'Local-only projects' : 'Back to project') : 'Home'}
+        </TooltipContent>
       </Tooltip>
 
       <div className="flex items-center gap-2">
@@ -190,7 +196,7 @@ export function StudioTopbar() {
           </p>
           <p className="truncate text-[10px] leading-3 text-[var(--muted-foreground)]">
             {isProject
-              ? `${release?.name ?? 'Release'} · ${document.metadata.fixture ? 'Demo content' : 'Persisted project'}`
+              ? `${release?.name ?? 'Release'} · ${isLocal ? 'Local-only, never uploaded' : document.metadata.fixture ? 'Demo content' : 'Persisted project'}`
               : 'Demo fixture · not persisted'}
           </p>
         </div>
@@ -199,8 +205,8 @@ export function StudioTopbar() {
       <span className="mx-2 h-5 w-px bg-[var(--border)]" aria-hidden />
 
       {isProject ? (
-        <Badge variant="outline" className="hidden md:inline-flex">
-          Revision {revision}
+        <Badge variant={isLocal ? 'warning' : 'outline'} className="hidden md:inline-flex">
+          {isLocal ? 'Local-only' : `Revision ${revision}`}
         </Badge>
       ) : (
         <>
@@ -285,7 +291,7 @@ export function StudioTopbar() {
               </TooltipTrigger>
               <TooltipContent>Save now</TooltipContent>
             </Tooltip>
-            {saveState === 'conflict' ? (
+            {saveState === 'conflict' && !isLocal ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -343,8 +349,8 @@ export function StudioTopbar() {
             </DropdownMenuItem>
             {isProject ? (
               <DropdownMenuItem asChild>
-                <Link href={`/dashboard/projects/${project?.id}`}>
-                  <FolderOpen aria-hidden /> Project overview
+                <Link href={isLocal ? '/local' : `/dashboard/projects/${project?.id}`}>
+                  <FolderOpen aria-hidden /> {isLocal ? 'Local-only projects' : 'Project overview'}
                 </Link>
               </DropdownMenuItem>
             ) : (
@@ -358,7 +364,7 @@ export function StudioTopbar() {
         </DropdownMenu>
         <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
 
-        {isProject && project ? (
+        {isProject && project && !isLocal ? (
           <div className="hidden sm:block">
             <SaveTemplateDialog
               projectId={project.id}
@@ -369,8 +375,12 @@ export function StudioTopbar() {
         ) : null}
 
         <Button asChild variant="primary" size="sm" className="ml-1">
-          <Link href={isProject ? `/dashboard/projects/${project?.id}` : '/dashboard'}>
-            {isProject ? 'Project' : 'Dashboard'}
+          <Link
+            href={
+              isProject ? (isLocal ? '/local' : `/dashboard/projects/${project?.id}`) : '/dashboard'
+            }
+          >
+            {isProject ? (isLocal ? 'Local projects' : 'Project') : 'Dashboard'}
           </Link>
         </Button>
       </div>

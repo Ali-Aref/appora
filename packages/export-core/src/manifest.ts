@@ -36,6 +36,7 @@ export function buildManifest(
       format: result.format,
       bytes: result.bytes,
       sha256: result.checksum,
+      ...(result.reused ? { reused: true } : {}),
     });
   }
 

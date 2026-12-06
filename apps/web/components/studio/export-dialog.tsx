@@ -36,11 +36,13 @@ import {
   type StoreTarget,
 } from '@appora/store-specs';
 import type { DesignDocument } from '@appora/design-document';
+import { exportLocalProject } from '@/lib/local/export';
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
   FileArchive,
+  HardDrive,
   Info,
   Loader2,
   Plus,
@@ -58,6 +60,11 @@ type ExportJobView = {
   progress: number;
   fileCount: number;
   completedFiles: number;
+  reusedFileCount: number;
+  revision: number;
+  releaseName?: string;
+  releaseVersion?: string;
+  baselineJobId: string | null;
   error: string | null;
   cancelRequested: boolean;
   createdAt: string;
@@ -135,6 +142,7 @@ export function ExportDialog({
   const fonts = useStudio((state) => state.fonts);
   const release = useStudio((state) => state.release);
   const project = useStudio((state) => state.project);
+  const mode = useStudio((state) => state.mode);
   const addFeatureGraphicArtboard = useStudio((state) => state.addFeatureGraphicArtboard);
 
   const [targetIds, setTargetIds] = useState<string[]>([]);
@@ -146,8 +154,16 @@ export function ExportDialog({
   const [quality, setQuality] = useState(90);
   const [previewStore, setPreviewStore] = useState<StoreId>('apple-app-store');
   const [job, setJob] = useState<ExportJobView | null>(null);
+  const [history, setHistory] = useState<ExportJobView[]>([]);
+  const [baselineJobId, setBaselineJobId] = useState<string>('');
+  const [localExport, setLocalExport] = useState<{
+    filename: string;
+    fileCount: number;
+    bytes: number;
+  } | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const isLocal = mode === 'local';
 
   const featureArtboard = document.artboards.find(
     (artboard) => artboard.kind === 'feature-graphic',
@@ -165,7 +181,22 @@ export function ExportDialog({
     setPreviewLocale(locales[0] ?? sourceLocaleOf(document));
     setIncludeFeatureGraphic(Boolean(featureArtboard));
     setJob(null);
+    setHistory([]);
+    setBaselineJobId('');
+    setLocalExport(null);
     setJobError(null);
+    if (project && !isLocal) {
+      const params = new URLSearchParams({ projectId: project.id });
+      if (release) params.set('releaseId', release.id);
+      void fetch(`/api/v1/exports?${params.toString()}`, { cache: 'no-store' })
+        .then(async (response) => {
+          const body = (await response.json().catch(() => null)) as {
+            jobs?: ExportJobView[];
+          } | null;
+          if (response.ok && body?.jobs) setHistory(body.jobs);
+        })
+        .catch(() => undefined);
+    }
     // Reset only when the dialog is opened; live document edits are handled below.
   }, [open]);
 
@@ -239,6 +270,7 @@ export function ExportDialog({
       quality,
       locale: selectedLocales[0] ?? sourceLocaleOf(document),
       locales: selectedLocales,
+      ...(baselineJobId ? { baselineJobId } : {}),
     }),
     [
       release?.id,
@@ -248,6 +280,7 @@ export function ExportDialog({
       format,
       quality,
       selectedLocales,
+      baselineJobId,
       document,
     ],
   );
@@ -336,6 +369,43 @@ export function ExportDialog({
   }
 
   async function startExport() {
+    if (isLocal) {
+      setSubmitting(true);
+      setJobError(null);
+      try {
+        const result = await exportLocalProject({
+          projectName: project?.name ?? 'Local project',
+          releaseVersion: release?.version ?? '1.0',
+          document,
+          assets: assets.map((asset) => ({
+            id: asset.id,
+            originalName: asset.originalName,
+            width: asset.width,
+            height: asset.height,
+            contentUrl: asset.contentUrl,
+          })),
+          request,
+          targets: targetSnapshots,
+        });
+        const objectUrl = URL.createObjectURL(result.blob);
+        const anchor = window.document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = result.filename;
+        window.document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(objectUrl);
+        setLocalExport(result);
+        toast.success('Local export ready', {
+          description: `${result.fileCount} files · ${Math.round(result.bytes / 1024)} KiB ZIP · nothing uploaded`,
+        });
+      } catch (error) {
+        setJobError(error instanceof Error ? error.message : 'Could not render the local export.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (!release) {
       toast.error('Save this project first', {
         description: 'Store exports require a persisted project revision.',
@@ -364,6 +434,7 @@ export function ExportDialog({
         );
       }
       setJob(body.job);
+      setHistory((current) => [body.job!, ...current.filter((item) => item.id !== body.job!.id)]);
       toast.info('Export queued', { description: `${body.job.fileCount} files will be rendered.` });
     } catch (error) {
       setJobError(error instanceof Error ? error.message : 'Could not start the export.');
@@ -399,6 +470,22 @@ export function ExportDialog({
       } | null;
       if (!response.ok || !body?.job) throw new Error(body?.error?.message ?? 'Could not retry.');
       setJob(body.job);
+    } catch (error) {
+      setJobError(error instanceof Error ? error.message : 'Could not retry the export.');
+    }
+  }
+
+  async function retryHistoryJob(jobId: string) {
+    setJobError(null);
+    try {
+      const response = await fetch(`/api/v1/exports/${jobId}/retry`, { method: 'POST' });
+      const body = (await response.json().catch(() => null)) as {
+        job?: ExportJobView;
+        error?: { message?: string };
+      } | null;
+      if (!response.ok || !body?.job) throw new Error(body?.error?.message ?? 'Could not retry.');
+      setJob(body.job);
+      setHistory((current) => [body.job!, ...current.filter((item) => item.id !== jobId)]);
     } catch (error) {
       setJobError(error instanceof Error ? error.message : 'Could not retry the export.');
     }
@@ -751,6 +838,100 @@ export function ExportDialog({
               ) : null}
             </section>
 
+            {isLocal ? (
+              <section className="border-[var(--warning)]/30 rounded-lg border bg-[var(--warning-soft)] p-3 text-[10px] text-[var(--warning)]">
+                <p className="flex items-center gap-1.5 font-medium">
+                  <HardDrive aria-hidden className="size-3.5" /> Local-only export
+                </p>
+                <p className="mt-1 leading-4">
+                  Every file is rendered in this browser and packaged here. Captures, documents and
+                  derived artwork are not uploaded. Keep this tab open until the ZIP downloads.
+                </p>
+              </section>
+            ) : history.length > 0 ? (
+              <section className="space-y-2 rounded-lg border border-[var(--border)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-medium text-[var(--foreground)]">Export history</p>
+                  <Badge variant="outline" className="text-[8px]">
+                    {history.length}
+                  </Badge>
+                </div>
+                <label className="block space-y-1 text-[9px]">
+                  <span className="block text-[var(--muted-foreground)]">
+                    Reuse unchanged outputs from a previous snapshot
+                  </span>
+                  <select
+                    value={baselineJobId}
+                    onChange={(event) => setBaselineJobId(event.target.value)}
+                    className="h-7 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 text-[10px]"
+                  >
+                    <option value="">Render every output</option>
+                    {history
+                      .filter((item) => item.status === 'completed')
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          Revision {item.revision} · {item.completedFiles} files ·{' '}
+                          {new Date(item.createdAt).toLocaleString()}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <p className="text-[9px] leading-3 text-[var(--muted-foreground)]">
+                  Reuse only happens when document, assets, fonts, renderer and spec hashes match.
+                </p>
+                <div className="max-h-40 space-y-1 overflow-y-auto">
+                  {history.slice(0, 8).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-1.5 rounded border border-[var(--border)] px-2 py-1 text-[9px]"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-[var(--foreground)]">
+                          Rev {item.revision} · {item.status}
+                        </span>
+                        <span className="block truncate text-[var(--muted-foreground)]">
+                          {item.completedFiles}/{item.fileCount} files
+                          {item.reusedFileCount > 0
+                            ? ` · ${item.reusedFileCount} reused`
+                            : ''} · {new Date(item.createdAt).toLocaleString()}
+                        </span>
+                      </span>
+                      {item.downloadUrl ? (
+                        <a
+                          href={item.downloadUrl}
+                          className="rounded px-1.5 py-0.5 text-[var(--accent)] underline-offset-2 hover:underline"
+                        >
+                          Download
+                        </a>
+                      ) : null}
+                      {item.status === 'failed' || item.status === 'cancelled' ? (
+                        <button
+                          type="button"
+                          onClick={() => void retryHistoryJob(item.id)}
+                          className="rounded px-1.5 py-0.5 text-[var(--foreground)] underline-offset-2 hover:underline"
+                        >
+                          Retry
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {localExport ? (
+              <section className="border-[var(--success)]/30 rounded-lg border bg-[var(--success-soft)] p-3 text-[10px] text-[var(--success)]">
+                <p className="flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 aria-hidden className="size-3.5" /> Local ZIP ready
+                </p>
+                <p className="mt-1 leading-4">
+                  {localExport.filename} · {localExport.fileCount} files ·{' '}
+                  {Math.round(localExport.bytes / 1024)} KiB. The download was started from this
+                  browser only.
+                </p>
+              </section>
+            ) : null}
+
             {job ? (
               <section
                 className="space-y-2 rounded-lg border border-[var(--border)] p-3"
@@ -790,6 +971,12 @@ export function ExportDialog({
                     Manifest: {job.manifest.files.length} files ·{' '}
                     {job.manifest.specifications.map((spec) => `${spec.version}`).join(', ')} ·
                     checksums recorded.
+                  </p>
+                ) : null}
+                {job.reusedFileCount > 0 ? (
+                  <p className="text-[9px] text-[var(--success)]">
+                    {job.reusedFileCount} unchanged file
+                    {job.reusedFileCount === 1 ? '' : 's'} reused from a matching baseline snapshot.
                   </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-1.5">

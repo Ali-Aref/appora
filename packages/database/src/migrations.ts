@@ -270,4 +270,31 @@ export const migrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS export_files_job_idx ON export_files (job_id);
     `,
   },
+  {
+    version: 4,
+    name: 'release management, checkpoints and reused export outputs',
+    sql: `
+      ALTER TABLE releases ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+      ALTER TABLE releases ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
+      ALTER TABLE releases ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+      ALTER TABLE releases ADD COLUMN IF NOT EXISTS duplicated_from_id text;
+      CREATE INDEX IF NOT EXISTS releases_status_idx ON releases (status);
+
+      CREATE TABLE IF NOT EXISTS release_checkpoints (
+        id text PRIMARY KEY,
+        release_id text NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+        revision_id text NOT NULL REFERENCES design_revisions(id) ON DELETE CASCADE,
+        name text NOT NULL,
+        notes text,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS release_checkpoints_release_idx ON release_checkpoints (release_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS release_checkpoints_release_name_unique
+        ON release_checkpoints (release_id, name);
+
+      ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS baseline_job_id text;
+      ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS reused_file_count integer NOT NULL DEFAULT 0;
+    `,
+  },
 ];

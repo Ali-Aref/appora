@@ -1,6 +1,7 @@
 import 'server-only';
 import { collectAssetIds, createId } from '@appora/design-document';
 import {
+  buildExportPlan,
   exportRequestSchema,
   exportSnapshotSchema,
   validateExportInput,
@@ -12,6 +13,8 @@ import {
   type ExportTargetSnapshot,
   type ExportValidationResult,
 } from '@appora/export-core';
+import { computeOutputDependencyHash } from '@appora/release-core';
+import { RENDERER_VERSION } from '@appora/renderer';
 import { getStoreSpecification, getStoreTarget } from '@appora/store-specs';
 import {
   apps,
@@ -38,13 +41,18 @@ export type ExportJobRow = typeof exportJobs.$inferSelect;
 export type ExportJobSummary = {
   id: string;
   projectId: string;
+  projectName: string;
   releaseId: string;
+  releaseName: string;
+  releaseVersion: string;
   revisionId: string;
   revision: number;
   status: ExportJobStatus;
   progress: number;
   fileCount: number;
   completedFiles: number;
+  reusedFileCount: number;
+  baselineJobId: string | null;
   error: string | null;
   cancelRequested: boolean;
   createdAt: Date;
@@ -55,7 +63,16 @@ export type ExportJobSummary = {
   request: ExportRequest;
   checks: ExportValidationResult | null;
   manifest: ExportManifest | null;
-  files: { path: string; order: number; width: number; height: number; format: string; bytes: number; checksum: string }[];
+  files: {
+    path: string;
+    order: number;
+    width: number;
+    height: number;
+    format: string;
+    bytes: number;
+    checksum: string;
+    reused?: boolean;
+  }[];
   zipBytes: number | null;
   downloadUrl: string | null;
 };
@@ -87,6 +104,7 @@ function summary(row: ExportJobRow, result?: ExportResultFile | null): ExportJob
       format: file.format,
       bytes: file.bytes,
       checksum: file.checksum,
+      reused: file.reused,
     })) ??
     row.manifest?.files.map((file) => ({
       path: file.path,
@@ -96,18 +114,28 @@ function summary(row: ExportJobRow, result?: ExportResultFile | null): ExportJob
       format: file.format,
       bytes: file.bytes,
       checksum: file.sha256,
+      reused: file.reused,
     })) ??
     [];
+  const reusedFileCount =
+    result?.files?.filter((file) => file.reused).length ??
+    row.reusedFileCount ??
+    files.filter((file) => file.reused).length;
   return {
     id: row.id,
     projectId: row.projectId,
+    projectName: row.snapshot.projectName,
     releaseId: row.releaseId,
+    releaseName: row.snapshot.releaseName ?? row.snapshot.releaseVersion,
+    releaseVersion: row.snapshot.releaseVersion,
     revisionId: row.revisionId,
     revision: row.snapshot.revision,
     status: row.status,
     progress: row.progress,
     fileCount: row.fileCount,
     completedFiles: result?.completedFiles ?? files.length,
+    reusedFileCount,
+    baselineJobId: row.baselineJobId ?? null,
     error: row.error,
     cancelRequested: row.cancelRequested,
     createdAt: row.createdAt,
@@ -175,10 +203,7 @@ function specificationSnapshots(targets: readonly ExportTargetSnapshot[]) {
 
 export type CreateExportInput = ExportRequest & { releaseId: string };
 
-export async function createExportJob(
-  userId: string,
-  raw: unknown,
-): Promise<ExportJobSummary> {
+export async function createExportJob(userId: string, raw: unknown): Promise<ExportJobSummary> {
   const parsed = exportRequestSchema.safeParse(raw);
   if (!parsed.success) {
     throw new ValidationError('Check the export options.', parsed.error.flatten());
@@ -201,7 +226,11 @@ export async function createExportJob(
     .limit(1);
   const access = releaseRows[0];
   if (!access) throw new AuthorizationError('Release not found.');
-  await requireWorkspaceMembership(userId, access.project.workspaceId, ['owner', 'admin', 'editor']);
+  await requireWorkspaceMembership(userId, access.project.workspaceId, [
+    'owner',
+    'admin',
+    'editor',
+  ]);
 
   const revisionRows = await database
     .select()
@@ -261,6 +290,7 @@ export async function createExportJob(
     appPlatform: access.app.platform,
     releaseId: access.release.id,
     releaseVersion: access.release.version,
+    releaseName: access.release.name,
     revisionId: revision.id,
     revision: revision.revision,
     createdBy: userId,
@@ -315,6 +345,66 @@ export async function createExportJob(
     });
   }
 
+  const plan = buildExportPlan(snapshot);
+  const dependenciesFor = (source: ExportSnapshot) =>
+    Object.fromEntries(
+      buildExportPlan(source).map((item) => [
+        item.path,
+        computeOutputDependencyHash({
+          document: source.document,
+          artboardId: item.artboardId,
+          locale: item.locale,
+          targetId: item.targetId,
+          specificationVersion: item.specificationVersion,
+          format: item.format,
+          quality: item.quality,
+          width: item.width,
+          height: item.height,
+          rendererVersion: RENDERER_VERSION,
+          assets: source.assets.map((asset) => ({ id: asset.id, sha256: asset.sha256 })),
+          fonts: source.fonts.map((font) => ({
+            id: font.id,
+            family: font.family,
+            weight: font.weight,
+            style: font.style,
+            hash: `${font.id}:${font.byteSize}`,
+          })),
+        }),
+      ]),
+    );
+  const dependencyHashes = dependenciesFor(snapshot);
+  snapshot.dependencyHashes = dependencyHashes;
+
+  if (request.baselineJobId) {
+    const baselineRow = await requireExportAccess(userId, request.baselineJobId);
+    if (baselineRow.projectId !== access.project.id) {
+      throw new ValidationError('The baseline export belongs to a different project.');
+    }
+    const baseline = await syncExportJob(baselineRow);
+    if (baseline.status !== 'completed' || !baseline.manifest) {
+      throw new ValidationError('The baseline export is not completed with a manifest.');
+    }
+    const baselineSnapshot = baselineRow.snapshot;
+    const baselineHashes = dependenciesFor(baselineSnapshot);
+    const baselineFiles = new Map(baseline.manifest.files.map((file) => [file.path, file]));
+    const reuse: NonNullable<ExportSnapshot['reuse']> = [];
+    for (const item of plan) {
+      if (dependencyHashes[item.path] !== baselineHashes[item.path]) continue;
+      const file = baselineFiles.get(item.path);
+      if (!file) continue;
+      reuse.push({
+        path: item.path,
+        baselineJobId: baselineRow.id,
+        checksum: file.sha256,
+        bytes: file.bytes,
+        format: file.format,
+        width: file.width,
+        height: file.height,
+      });
+    }
+    snapshot.reuse = reuse;
+  }
+
   const { snapshot: snapshotKey } = exportJobPaths(jobId);
   await putObject(snapshotKey, Buffer.from(`${JSON.stringify(snapshot)}\n`));
   const expiresAt = new Date(createdAt.getTime() + RETENTION_DAYS * 24 * 60 * 60 * 1000);
@@ -337,6 +427,8 @@ export async function createExportJob(
       ),
       fileCount: checks.fileCount,
       checks,
+      baselineJobId: request.baselineJobId ?? null,
+      reusedFileCount: snapshot.reuse?.length ?? 0,
       idempotencyKey: request.idempotencyKey ?? null,
       expiresAt,
     })
@@ -412,6 +504,7 @@ export async function syncExportJob(row: ExportJobRow): Promise<ExportJobSummary
         resultKey: result.zipKey ? exportJobPaths(row.id).result : null,
         startedAt: row.startedAt ?? toDate(result.startedAt),
         completedAt,
+        reusedFileCount: result.files.filter((file) => file.reused).length,
         updatedAt: new Date(),
       })
       .where(eq(exportJobs.id, row.id))
@@ -563,10 +656,11 @@ export async function readExportZip(
   }
   const paths = exportJobPaths(jobId);
   const bytes = await getObject(paths.zip);
-  const name = `${row.snapshot.projectName}-${row.snapshot.releaseVersion}-revision-${row.snapshot.revision}`
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+  const name =
+    `${row.snapshot.projectName}-${row.snapshot.releaseVersion}-revision-${row.snapshot.revision}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
   return { bytes, filename: `${name || 'appora-export'}.zip` };
 }
 
@@ -591,6 +685,7 @@ export async function pruneExpiredExports(now = new Date()): Promise<number> {
 /** Exposed for tests that need the parsed immutable snapshot. */
 export function parseSnapshot(value: unknown): ExportSnapshot {
   const parsed = exportSnapshotSchema.safeParse(value);
-  if (!parsed.success) throw new ValidationError('Invalid export snapshot.', parsed.error.flatten());
+  if (!parsed.success)
+    throw new ValidationError('Invalid export snapshot.', parsed.error.flatten());
   return parsed.data;
 }

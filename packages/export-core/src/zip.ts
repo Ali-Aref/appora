@@ -123,6 +123,135 @@ export function createZip(files: readonly ZipFile[], now = new Date()): Blob {
   return new Blob([buffer], { type: 'application/zip' });
 }
 
+export type ReadZipOptions = {
+  /** Reject archives larger than this decoded size. */
+  maxTotalBytes?: number;
+  /** Reject archives with more entries than this. */
+  maxEntries?: number;
+  /** Reject individual entries larger than this. */
+  maxEntryBytes?: number;
+};
+
+export type ReadZipResult = {
+  files: ZipFile[];
+  totalBytes: number;
+};
+
+function readUint16(view: DataView, offset: number): number {
+  return view.getUint16(offset, true);
+}
+
+function readUint32(view: DataView, offset: number): number {
+  return view.getUint32(offset, true);
+}
+
+function unsafeEntryName(name: string): boolean {
+  return (
+    !name ||
+    name.startsWith('/') ||
+    name.startsWith('\\') ||
+    name.includes('\\') ||
+    name.includes('..') ||
+    name.includes('\0') ||
+    name.split('/').some((segment) => segment.length === 0)
+  );
+}
+
+/**
+ * Minimal, defensive store-only ZIP reader. Appora's own archives are store
+ * only, so this intentionally rejects compression methods it cannot verify
+ * instead of silently trusting data. Every path and CRC is validated before an
+ * entry is returned; callers can then apply a schema on top.
+ */
+export function readZipEntries(bytes: Uint8Array, options: ReadZipOptions = {}): ReadZipResult {
+  const maxTotalBytes = options.maxTotalBytes ?? 100 * 1024 * 1024;
+  const maxEntries = options.maxEntries ?? 1_000;
+  const maxEntryBytes = options.maxEntryBytes ?? 40 * 1024 * 1024;
+
+  if (bytes.byteLength < 22) throw new Error('The archive is too small to be a ZIP file.');
+  if (bytes.byteLength > maxTotalBytes) {
+    throw new Error('The archive is larger than the configured import limit.');
+  }
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const view = new DataView(buffer);
+
+  let endOffset = -1;
+  for (let offset = bytes.byteLength - 22; offset >= 0; offset -= 1) {
+    if (readUint32(view, offset) === 0x06054b50) {
+      endOffset = offset;
+      break;
+    }
+  }
+  if (endOffset === -1) throw new Error('The archive has no ZIP end-of-directory record.');
+
+  const entryCount = readUint16(view, endOffset + 10);
+  const centralSize = readUint32(view, endOffset + 12);
+  const centralOffset = readUint32(view, endOffset + 16);
+  if (entryCount > maxEntries) throw new Error('The archive contains too many entries.');
+  if (centralOffset + centralSize > bytes.byteLength) {
+    throw new Error('The archive central directory is outside the file.');
+  }
+
+  const files: ZipFile[] = [];
+  const names = new Set<string>();
+  let cursor = centralOffset;
+  let totalBytes = 0;
+
+  for (let index = 0; index < entryCount; index += 1) {
+    if (cursor + 46 > bytes.byteLength || readUint32(view, cursor) !== 0x02014b50) {
+      throw new Error('The archive central directory is malformed.');
+    }
+    const flags = readUint16(view, cursor + 8);
+    const method = readUint16(view, cursor + 10);
+    const crc = readUint32(view, cursor + 16);
+    const compressedSize = readUint32(view, cursor + 20);
+    const uncompressedSize = readUint32(view, cursor + 24);
+    const nameLength = readUint16(view, cursor + 28);
+    const extraLength = readUint16(view, cursor + 30);
+    const commentLength = readUint16(view, cursor + 32);
+    const localOffset = readUint32(view, cursor + 42);
+    const nameStart = cursor + 46;
+    const nameEnd = nameStart + nameLength;
+    if (nameEnd > bytes.byteLength) throw new Error('The archive entry name is truncated.');
+
+    const name = new TextDecoder('utf-8', { fatal: true }).decode(
+      bytes.subarray(nameStart, nameEnd),
+    );
+    if (unsafeEntryName(name)) throw new Error(`Unsafe archive entry path: ${name}`);
+    if (names.has(name)) throw new Error(`Duplicate archive entry: ${name}`);
+    names.add(name);
+
+    if (method !== 0) {
+      throw new Error(`Archive entry "${name}" uses unsupported compression method ${method}.`);
+    }
+    if (compressedSize !== uncompressedSize) {
+      throw new Error(`Archive entry "${name}" has inconsistent sizes.`);
+    }
+    if (uncompressedSize > maxEntryBytes) {
+      throw new Error(`Archive entry "${name}" exceeds the per-file import limit.`);
+    }
+    if (localOffset + 30 > bytes.byteLength || readUint32(view, localOffset) !== 0x04034b50) {
+      throw new Error(`Archive entry "${name}" has a malformed local header.`);
+    }
+    const localNameLength = readUint16(view, localOffset + 26);
+    const localExtraLength = readUint16(view, localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + uncompressedSize;
+    if (dataEnd > bytes.byteLength) throw new Error(`Archive entry "${name}" is truncated.`);
+
+    const data = bytes.slice(dataStart, dataEnd);
+    if (crc32(data) !== crc) throw new Error(`Archive entry "${name}" failed its CRC check.`);
+    totalBytes += data.byteLength;
+    if (totalBytes > maxTotalBytes) throw new Error('The archive expands beyond the import limit.');
+
+    files.push({ name, data });
+    cursor = nameEnd + extraLength + commentLength;
+    if (flags & 0x0001) throw new Error('Encrypted ZIP entries are not supported.');
+  }
+
+  return { files, totalBytes };
+}
+
 export function dataUrlToBytes(dataUrl: string): Uint8Array {
   const separator = dataUrl.indexOf(',');
   if (separator === -1) throw new Error('Invalid data URL.');

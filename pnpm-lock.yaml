@@ -239,6 +239,9 @@ importers:
       '@appora/localization-core':
         specifier: workspace:*
         version: link:../../packages/localization-core
+      '@appora/release-core':
+        specifier: workspace:*
+        version: link:../../packages/release-core
       '@appora/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
@@ -531,6 +534,31 @@ importers:
       '@appora/editor-core':
         specifier: workspace:*
         version: link:../editor-core
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@24.19.4)(jiti@2.7.0)(jsdom@27.4.0(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(tsx@4.23.15)
+
+  packages/release-core:
+    dependencies:
+      '@appora/design-document':
+        specifier: workspace:*
+        version: link:../design-document
+      '@appora/editor-core':
+        specifier: workspace:*
+        version: link:../editor-core
+      '@appora/export-core':
+        specifier: workspace:*
+        version: link:../export-core
+      '@appora/localization-core':
+        specifier: workspace:*
+        version: link:../localization-core
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
     devDependencies:
       typescript:
         specifier: ^5.9.3

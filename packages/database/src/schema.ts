@@ -122,6 +122,10 @@ export const releases = pgTable(
     name: text('name').notNull(),
     version: text('version').notNull(),
     isInitial: boolean('is_initial').notNull().default(false),
+    notes: text('notes').notNull().default(''),
+    status: text('status').$type<'active' | 'archived'>().notNull().default('active'),
+    archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'date' }),
+    duplicatedFromId: text('duplicated_from_id'),
     createdBy: text('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
@@ -129,6 +133,7 @@ export const releases = pgTable(
   },
   (table) => [
     index('releases_project_idx').on(table.projectId),
+    index('releases_status_idx').on(table.status),
     uniqueIndex('releases_project_version_unique').on(table.projectId, table.version),
   ],
 );
@@ -151,6 +156,29 @@ export const designRevisions = pgTable(
   (table) => [
     uniqueIndex('design_revisions_release_revision_unique').on(table.releaseId, table.revision),
     index('design_revisions_release_idx').on(table.releaseId),
+  ],
+);
+
+export const releaseCheckpoints = pgTable(
+  'release_checkpoints',
+  {
+    id: text('id').primaryKey(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id, { onDelete: 'cascade' }),
+    revisionId: text('revision_id')
+      .notNull()
+      .references(() => designRevisions.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    notes: text('notes'),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('release_checkpoints_release_idx').on(table.releaseId),
+    uniqueIndex('release_checkpoints_release_name_unique').on(table.releaseId, table.name),
   ],
 );
 
@@ -342,6 +370,9 @@ export const exportJobs = pgTable(
     error: text('error'),
     cancelRequested: boolean('cancel_requested').notNull().default(false),
     idempotencyKey: text('idempotency_key'),
+    /** Previous job whose unchanged outputs were reused (Sprint 09). */
+    baselineJobId: text('baseline_job_id'),
+    reusedFileCount: integer('reused_file_count').notNull().default(0),
     expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }),
     startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
     completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
@@ -392,6 +423,7 @@ export type WorkspaceMemberRow = typeof workspaceMembers.$inferSelect;
 export type AppRow = typeof apps.$inferSelect;
 export type ProjectRow = typeof projects.$inferSelect;
 export type ReleaseRow = typeof releases.$inferSelect;
+export type ReleaseCheckpointRow = typeof releaseCheckpoints.$inferSelect;
 export type DesignRevisionRow = typeof designRevisions.$inferSelect;
 export type AssetRow = typeof assets.$inferSelect;
 export type AssetFolderRow = typeof assetFolders.$inferSelect;

@@ -11,6 +11,7 @@ import {
   deterministicZipDate,
   exportSnapshotSchema,
   manifestJson,
+  readZipEntries,
   type ExportFileResult,
   type ExportPlanItem,
   type ExportResultFile,
@@ -264,6 +265,26 @@ export async function runExportJob(
   await publish(base);
   const files: ExportFileResult[] = [];
   const encodedOutputs = new Map<string, Buffer>();
+  const reuseByPath = new Map((snapshot.reuse ?? []).map((entry) => [entry.path, entry]));
+  const baselineZips = new Map<string, Map<string, Uint8Array> | null>();
+  const readBaselineZip = async (baselineJobId: string) => {
+    if (baselineZips.has(baselineJobId)) return baselineZips.get(baselineJobId) ?? null;
+    try {
+      const bytes = await readFile(
+        resolve(objectStorageDir(), 'exports', baselineJobId, 'export.zip'),
+      );
+      const entries = new Map(
+        readZipEntries(new Uint8Array(bytes), { maxTotalBytes: 512 * 1024 * 1024 }).files.map(
+          (entry) => [entry.name, entry.data],
+        ),
+      );
+      baselineZips.set(baselineJobId, entries);
+      return entries;
+    } catch {
+      baselineZips.set(baselineJobId, null);
+      return null;
+    }
+  };
 
   try {
     for (const item of plan) {
@@ -280,24 +301,53 @@ export async function runExportJob(
         return cancelled;
       }
 
+      const reuse = reuseByPath.get(item.path);
+      let reusedBytes: Uint8Array | null = null;
+      if (reuse) {
+        const entries = await readBaselineZip(reuse.baselineJobId);
+        const candidate = entries?.get(item.path);
+        if (
+          candidate &&
+          candidate.byteLength === reuse.bytes &&
+          checksum(candidate) === reuse.checksum
+        ) {
+          reusedBytes = candidate;
+        }
+      }
+
       const { document, artboardIndex } = documentForItem(snapshot, item);
-      const rendered = await renderDocument(document, artboardIndex, assets, {
-        timeoutMs: env.APPORA_RENDER_TIMEOUT_MS,
-        fontCss: customFonts,
-        format: item.format,
-        quality: item.quality / 100,
-      });
-      const encoded = await validateAndEncode(rendered.bytes, item, maxBytesFor(snapshot, item));
-      encodedOutputs.set(item.path, encoded.bytes);
-      const file: ExportFileResult = {
-        path: item.path,
-        order: item.order,
-        bytes: encoded.bytes.byteLength,
-        checksum: checksum(encoded.bytes),
-        width: encoded.width,
-        height: encoded.height,
-        format: item.format,
-      };
+      let file: ExportFileResult;
+      if (reusedBytes) {
+        encodedOutputs.set(item.path, Buffer.from(reusedBytes));
+        file = {
+          path: item.path,
+          order: item.order,
+          bytes: reusedBytes.byteLength,
+          checksum: reuse!.checksum,
+          width: reuse!.width,
+          height: reuse!.height,
+          format: item.format,
+          reused: true,
+        };
+      } else {
+        const rendered = await renderDocument(document, artboardIndex, assets, {
+          timeoutMs: env.APPORA_RENDER_TIMEOUT_MS,
+          fontCss: customFonts,
+          format: item.format,
+          quality: item.quality / 100,
+        });
+        const encoded = await validateAndEncode(rendered.bytes, item, maxBytesFor(snapshot, item));
+        encodedOutputs.set(item.path, encoded.bytes);
+        file = {
+          path: item.path,
+          order: item.order,
+          bytes: encoded.bytes.byteLength,
+          checksum: checksum(encoded.bytes),
+          width: encoded.width,
+          height: encoded.height,
+          format: item.format,
+        };
+      }
       files.push(file);
       const progress = Math.round((files.length / totalFiles) * 100);
       const current: ExportResultFile = {

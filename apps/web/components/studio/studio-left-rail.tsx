@@ -37,6 +37,7 @@ import { LayerList } from './layer-list';
 import { ArtboardThumbnail } from './artboard-thumbnail';
 import { StudioBrandPanel } from './studio-brand-panel';
 import { StudioLocalizationPanel } from './studio-localization-panel';
+import { CaptureReplacementPanel } from './capture-replacement-panel';
 
 const tabs = [
   { id: 'assets', label: 'Assets', icon: ImageIcon },
@@ -116,14 +117,17 @@ export function StudioLeftRail() {
           <PanelDescription className="mt-1">
             {mode === 'project'
               ? 'Private uploads. Assigning one replaces the selected phone capture.'
-              : 'Synthetic fixtures bundled with the renderer.'}
+              : mode === 'local'
+                ? 'Captures stay in this browser and are never uploaded.'
+                : 'Synthetic fixtures bundled with the renderer.'}
           </PanelDescription>
 
-          {mode === 'project' && project ? (
+          {mode !== 'demo' && project ? (
             <div className="mt-3">
               <AssetUploader
                 workspaceId={project.workspaceId}
-                projectId={project.id}
+                projectId={mode === 'project' ? project.id : undefined}
+                localProjectId={mode === 'local' ? project.id : undefined}
                 compact
                 multiple
                 label="Upload captures"
@@ -206,6 +210,8 @@ export function StudioLeftRail() {
             </div>
           </div>
 
+          <CaptureReplacementPanel />
+
           <div className="mt-6 space-y-2">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
               Document
@@ -239,12 +245,18 @@ export function StudioLeftRail() {
           <div className="mt-6 rounded-md border border-dashed border-[var(--border-strong)] p-3">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--foreground)]">
               <Upload aria-hidden className="size-3 text-[var(--accent)]" />
-              {mode === 'project' ? 'Real autosave' : 'Demo only'}
+              {mode === 'project'
+                ? 'Real autosave'
+                : mode === 'local'
+                  ? 'Local autosave'
+                  : 'Demo only'}
             </p>
             <p className="mt-1 text-[10px] leading-4 text-[var(--muted-foreground)]">
               {mode === 'project'
                 ? 'Edits are debounced and saved as immutable revisions. Conflicts never silently overwrite.'
-                : 'This fixture editor is not persisted. Sign in to create a real project.'}
+                : mode === 'local'
+                  ? 'Edits are stored in IndexedDB in this browser. Clearing site data removes this project.'
+                  : 'This fixture editor is not persisted. Sign in to create a real project.'}
             </p>
             {mode === 'demo' ? (
               <Badge variant="warning" className="mt-2 px-1.5 py-0 text-[9px]">

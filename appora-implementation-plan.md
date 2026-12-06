@@ -578,22 +578,22 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S09-01 — Implement app release creation, duplication, archive, release notes, immutable checkpoints and revision history with thumbnails and restore-as-new-revision.
-- [ ] S09-02 — Implement semantic capture replacement across affected artboards and device/locale bindings; show impact preview and allow scoped replacement.
-- [ ] S09-03 — Implement release comparisons, changed-capture/style/translation indicators and regeneration of only affected outputs using dependency hashes.
-- [ ] S09-04 — Build export history with source release, snapshot, target selections, job status and available download/retry actions.
-- [ ] S09-05 — Implement guest/local-only projects with IndexedDB, local capture blobs, local rendering and local ZIP export. Do not upload documents, captures or derived content to cloud/AI services in this mode.
-- [ ] S09-06 — Add portable project bundle import/export, schema validation, asset integrity verification, safe archive extraction and clear warnings about local storage limits or eviction.
-- [ ] S09-07 — Implement optional explicit migration from local project to cloud project with a clear user confirmation of what is uploaded.
+- [x] S09-01 — Implement app release creation, duplication, archive, release notes, immutable checkpoints and revision history with thumbnails and restore-as-new-revision.
+- [x] S09-02 — Implement semantic capture replacement across affected artboards and device/locale bindings; show impact preview and allow scoped replacement.
+- [x] S09-03 — Implement release comparisons, changed-capture/style/translation indicators and regeneration of only affected outputs using dependency hashes.
+- [x] S09-04 — Build export history with source release, snapshot, target selections, job status and available download/retry actions.
+- [x] S09-05 — Implement guest/local-only projects with IndexedDB, local capture blobs, local rendering and local ZIP export. Do not upload documents, captures or derived content to cloud/AI services in this mode.
+- [x] S09-06 — Add portable project bundle import/export, schema validation, asset integrity verification, safe archive extraction and clear warnings about local storage limits or eviction.
+- [x] S09-07 — Implement optional explicit migration from local project to cloud project with a clear user confirmation of what is uploaded.
 
 #### Acceptance tests
 
-- [ ] Duplicate release 1.0 as 1.1, replace the dashboard screenshot in one semantic slot and verify affected designs update while 1.0 remains unchanged.
-- [ ] Restore an older revision as a new revision without deleting history; previous export snapshots remain identifiable.
-- [ ] Regenerate selected changed outputs; unchanged outputs are reused only when document, assets, fonts, renderer and spec hashes match.
-- [ ] Create and export a local-only project; network inspection confirms captures, document content and derived artwork never leave the browser. App shell/static asset requests may still occur; do not claim complete offline support unless tested.
-- [ ] Export a portable bundle, import it into a fresh browser profile and reproduce its design and assets.
-- [ ] Corrupt or malicious bundles are rejected; project storage errors are visible and recoverable where possible.
+- [x] Duplicate release 1.0 as 1.1, replace the dashboard screenshot in one semantic slot and verify affected designs update while 1.0 remains unchanged.
+- [x] Restore an older revision as a new revision without deleting history; previous export snapshots remain identifiable.
+- [x] Regenerate selected changed outputs; unchanged outputs are reused only when document, assets, fonts, renderer and spec hashes match.
+- [x] Create and export a local-only project; network inspection confirms captures, document content and derived artwork never leave the browser. App shell/static asset requests may still occur; do not claim complete offline support unless tested.
+- [x] Export a portable bundle, import it into a fresh browser profile and reproduce its design and assets.
+- [x] Corrupt or malicious bundles are rejected; project storage errors are visible and recoverable where possible.
 
 **Sprint demo:** Duplicate a release, replace one capture, regenerate its affected exports, recover an earlier revision, then create and export a local-only project without sending capture data to the server.
 

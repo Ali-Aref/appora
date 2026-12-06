@@ -1,9 +1,11 @@
 'use client';
 
 import { Alert, Button, cn, toast } from '@appora/ui';
+import { createId } from '@appora/design-document';
 import { ImageUp, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { addLocalAsset } from '@/lib/local/db';
 
 export type UploadedAsset = {
   id: string;
@@ -25,6 +27,7 @@ export function AssetUploader({
   compact = false,
   label = 'Upload capture',
   multiple = false,
+  localProjectId,
 }: {
   workspaceId: string;
   projectId?: string;
@@ -34,6 +37,8 @@ export function AssetUploader({
   compact?: boolean;
   label?: string;
   multiple?: boolean;
+  /** When set, bytes are stored in this browser's IndexedDB and never uploaded. */
+  localProjectId?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -51,6 +56,49 @@ export function AssetUploader({
     }
     if (file.size > MAX_BYTES) {
       setError('Captures must be 20MB or smaller.');
+      return;
+    }
+    if (localProjectId) {
+      if (!['image/png', 'image/jpeg'].includes(file.type)) {
+        setError('Local-only projects accept PNG or JPEG captures.');
+        return;
+      }
+      setBusy(true);
+      try {
+        const bitmap = await createImageBitmap(file).catch(() => null);
+        const width = bitmap?.width ?? 0;
+        const height = bitmap?.height ?? 0;
+        bitmap?.close();
+        const id = createId('ast');
+        const objectUrl = URL.createObjectURL(file);
+        await addLocalAsset({
+          id,
+          projectId: localProjectId,
+          originalName: file.name || 'capture.png',
+          mimeType: file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png',
+          width,
+          height,
+          byteSize: file.size,
+          blob: file,
+          createdAt: new Date().toISOString(),
+        });
+        const asset: UploadedAsset = {
+          id,
+          originalName: file.name || 'capture.png',
+          width,
+          height,
+          contentUrl: objectUrl,
+          thumbnailUrl: objectUrl,
+        };
+        toast.success('Capture stored locally', {
+          description: `${asset.originalName} stays in this browser.`,
+        });
+        onUploaded?.(asset);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Could not store the local capture.');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     setBusy(true);
@@ -141,7 +189,8 @@ export function AssetUploader({
           {busy ? 'Validating and storing…' : label}
         </p>
         <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
-          {multiple ? 'Select one or more PNG/JPEG/SVG files' : 'PNG, JPEG or safe SVG'} · up to 20MB
+          {multiple ? 'Select one or more PNG/JPEG/SVG files' : 'PNG, JPEG or safe SVG'} · up to
+          20MB
         </p>
         <Button
           type="button"
