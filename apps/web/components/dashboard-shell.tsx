@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Store,
   Users,
   X,
 } from 'lucide-react';
@@ -61,6 +62,7 @@ const primaryNav = [
   { href: '/dashboard/templates', label: 'Templates', icon: LayoutTemplate },
   { href: '/dashboard/assets', label: 'Assets', icon: Boxes },
   { href: '/dashboard/brand-kits', label: 'Brand kits', icon: Palette },
+  { href: '/dashboard/publishing', label: 'Publishing', icon: Store },
 ] as const;
 
 const adminNav = [

@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Store,
 } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -77,6 +78,11 @@ export default async function ProjectDetailPage({
           <Button asChild variant="primary" size="sm">
             <Link href={`/studio/${detail.project.id}`}>
               <Sparkles aria-hidden /> Open studio
+            </Link>
+          </Button>
+          <Button asChild variant="secondary" size="sm">
+            <Link href={`/dashboard/publishing?project=${detail.project.id}`}>
+              <Store aria-hidden /> Publish
             </Link>
           </Button>
           <EntityActions

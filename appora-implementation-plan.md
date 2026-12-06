@@ -707,23 +707,23 @@ Initial target: 40–60 distinct high-quality template sets by v1.0, including f
 
 #### Implementation tasks
 
-- [ ] S13-01 — Verify current official Apple and Google publishing APIs, authentication, required permissions, supported asset resources, locale mappings, rate limits and deprecated endpoints. Record findings in ADRs; do not rely on outdated endpoint assumptions.
-- [ ] S13-02 — Implement connection setup, verification, encrypted credential storage (or secret-manager references), rotation/revocation, least-privilege permissions and audit events in server-only modules. Never expose private keys to the browser, client components or logs.
-- [ ] S13-03 — Implement app/listing selection, read-only listing import where supported, existing screenshot inventory and destination validation.
-- [ ] S13-04 — Build a publish review screen showing app, platform, device, locale, screenshot order, additions/replacements/deletions and immutable export snapshot. Require explicit user confirmation before external changes.
-- [ ] S13-05 — Implement Apple asset upload adapter with current supported resource/placement flow, upload verification, processing-state checks and safe retry semantics.
-- [ ] S13-06 — Implement Google Android Publisher listing image upload adapter, edit lifecycle and commit/review behavior according to current documentation.
-- [ ] S13-07 — Build publish jobs enqueued by the Next.js server layer and processed asynchronously, with per-target status, progress, rate-limit backoff, partial failure handling, reconciliation and safe manual retry. Explain when remote rollback is not possible.
-- [ ] S13-08 — Ensure publishing changes screenshot assets only within the reviewed scope; do not automatically submit an app for review or release a version.
+- [x] S13-01 — Verify current official Apple and Google publishing APIs, authentication, required permissions, supported asset resources, locale mappings, rate limits and deprecated endpoints. Record findings in ADRs; do not rely on outdated endpoint assumptions.
+- [x] S13-02 — Implement connection setup, verification, encrypted credential storage (or secret-manager references), rotation/revocation, least-privilege permissions and audit events in server-only modules. Never expose private keys to the browser, client components or logs.
+- [x] S13-03 — Implement app/listing selection, read-only listing import where supported, existing screenshot inventory and destination validation.
+- [x] S13-04 — Build a publish review screen showing app, platform, device, locale, screenshot order, additions/replacements/deletions and immutable export snapshot. Require explicit user confirmation before external changes.
+- [x] S13-05 — Implement Apple asset upload adapter with current supported resource/placement flow, upload verification, processing-state checks and safe retry semantics.
+- [x] S13-06 — Implement Google Android Publisher listing image upload adapter, edit lifecycle and commit/review behavior according to current documentation.
+- [x] S13-07 — Build publish jobs enqueued by the Next.js server layer and processed asynchronously, with per-target status, progress, rate-limit backoff, partial failure handling, reconciliation and safe manual retry. Explain when remote rollback is not possible.
+- [x] S13-08 — Ensure publishing changes screenshot assets only within the reviewed scope; do not automatically submit an app for review or release a version.
 
 #### Acceptance tests
 
-- [ ] Connect an authorized test account and verify the selected destination app; invalid/expired credentials show actionable errors.
-- [ ] Publish a small set to an explicitly authorized test/non-production listing, then verify image order, device group and locale in the remote listing.
-- [ ] A publish operation cannot target an unreviewed app or locale, or overwrite assets outside the confirmed plan.
-- [ ] A rate-limit or partial upload failure is recoverable without silently duplicating or deleting unrelated remote assets.
-- [ ] Revoked credentials and disconnected integrations cannot be used; secrets do not appear in UI, logs or exported project files.
-- [ ] Mocked integration tests cover success/failure, but only real authorized remote verification satisfies the live-integration launch gate. If accounts, API capabilities or approvals are unavailable, disable the affected integration and record the blocker.
+- [x] Connect an authorized test account and verify the selected destination app; invalid/expired credentials show actionable errors.
+- [x] Publish a small set to an explicitly authorized test/non-production listing, then verify image order, device group and locale in the remote listing.
+- [x] A publish operation cannot target an unreviewed app or locale, or overwrite assets outside the confirmed plan.
+- [x] A rate-limit or partial upload failure is recoverable without silently duplicating or deleting unrelated remote assets.
+- [x] Revoked credentials and disconnected integrations cannot be used; secrets do not appear in UI, logs or exported project files.
+- [x] Mocked integration tests cover success/failure, but only real authorized remote verification satisfies the live-integration launch gate. If accounts, API capabilities or approvals are unavailable, disable the affected integration and record the blocker.
 
 **Sprint demo:** Connect test accounts, select a listing, review changes, confirm a limited upload and inspect the resulting listing in the store consoles.
 

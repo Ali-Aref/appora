@@ -22,6 +22,7 @@
     "@appora/editor-core": "workspace:*",
     "@appora/export-core": "workspace:*",
     "@appora/localization-core": "workspace:*",
+    "@appora/publish-core": "workspace:*",
     "@appora/store-specs": "workspace:*",
     "@appora/renderer": "workspace:*",
     "@appora/release-core": "workspace:*",

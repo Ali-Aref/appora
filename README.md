@@ -61,6 +61,7 @@ pnpm fixtures:assets
 | `/dashboard/templates`                   | Reviewed template gallery with search, filters, favorites, full-set preview and instantiation           |
 | `/dashboard/brand-kits`                  | Named colours, typography, gradients, logo/icon assets and licensed fonts                               |
 | `/dashboard/assets`                      | Private capture library with folders, tags, search, safe SVG and duplicate detection                    |
+| `/dashboard/publishing`                  | Optional store connections, app mapping, immutable publish review, jobs and per-target status           |
 | `/dashboard/projects/[projectId]`        | Project overview, release duplication/archive, revision history and export history                      |
 | `/local`                                 | Browser-only projects with IndexedDB, portable bundles and explicit cloud migration                     |
 | `/local/[localProjectId]`                | Full local-only studio with in-browser render and ZIP export                                            |
@@ -86,6 +87,9 @@ pnpm fixtures:assets
 | `/api/v1/ai/background`                  | Original mesh/pattern backdrop with provenance                                                          |
 | `/api/v1/ai/usage`                       | Workspace AI request/token summary                                                                      |
 | `/api/v1/store-specifications`           | Versioned App Store / Google Play rule registry with sources                                            |
+| `/api/v1/store-connections`              | Encrypted store connections, verification, rotation, revocation and app mapping                         |
+| `/api/v1/publish-jobs/preview`           | Read-only remote inventory review with an immutable confirmation hash                                   |
+| `/api/v1/publish-jobs`                   | Confirmed asynchronous publish jobs, status, per-target progress, retry and cancellation                |
 | `/api/v1/admin/queues`                   | Platform-admin queue mode, counts and oldest queued job                                                 |
 | `/api/v1/admin/ai`                       | Platform-admin AI provider status and aggregated usage                                                  |
 | `/api/v1/admin/assets/[assetId]/content` | Audited administrator access to a private capture (reason required)                                     |
@@ -170,6 +174,7 @@ packages/
   device-library/     Versioned original-vector device frames, styles and store presets
   store-specs/        Versioned store rules, accepted sizes, sources and verification dates
   export-core/        Validation, deterministic plans, manifest and ZIP packaging
+  publish-core/       Store publishing plans, mock/Apple/Google adapters and credential-free types
   release-core/       Releases, comparisons, semantic captures, dependency hashes and portable bundles
   localization-core/  Locale config, stable-ID catalogs, RTL resolution, CSV/JSON import/export
   test-fixtures/      Synthetic captures, fixture documents, golden images
@@ -202,11 +207,12 @@ Key decisions:
 - **Security hardening:** unsafe Route Handler methods are same-origin checked, production responses carry CSP/HSTS/COOP/CORP headers, and auth/uploads/exports/AI have per-user operational rate limits. Export plans are bounded by file and pixel budgets; workers enforce wall-clock, memory and attempt limits. See the [production runbook](./docs/operations/production-runbook.md).
 - **AI assistance:** provider-independent schemas and deterministic helpers live in `@appora/ai-core`; server-only adapters sit behind per-workspace consent, usage monitoring and bounded retries. Local-only projects never call server AI. See [ADR-0014](./docs/adr/0014-ai-provider-and-consent.md).
 - **Advanced effects:** schema v2 adds mesh/pattern paints, image filters, redactions, feature callouts and pseudo-3D perspective, all rendered by the same shared draw path. Old documents migrate additively. See [ADR-0015](./docs/adr/0015-advanced-visual-effects.md).
+- **Store publishing (optional):** `@appora/publish-core` builds a deterministic review plan from an immutable export, hashes it for confirmation, and runs Apple/Google screenshot-only adapters through durable per-target jobs. Credentials use server-only AES-256-GCM envelopes; live adapters are separately feature-flagged, default to mock mode and never submit an app for review. Manual ZIP export is independent. See [ADR-0016](./docs/adr/0016-sprint-13-store-publishing.md).
 - **Operations:** `/api/health` checks database and storage, admin queue/AI monitors are available, and backup/restore scripts plus release, rollback, accessibility, browser-support and usability runbooks live under [`docs/operations`](./docs/operations).
 
 ### Environment
 
-Copy `.env.example` to `.env` when you need to override defaults. The current sprint works without an environment file: it uses `AUTH_SECRET` development defaults, `.data/pglite` and private local storage. Set `DATABASE_URL` for PostgreSQL, `AUTH_SECRET` for a real deployment, and `APPORA_DATA_DIR` to relocate local data. Validation lives in `apps/web/lib/env.ts` and `apps/worker/src/env.ts`; secrets are never included in client bundles.
+Copy `.env.example` to `.env` when you need to override defaults. The current sprint works without an environment file: it uses `AUTH_SECRET` development defaults, `.data/pglite` and private local storage. Set `DATABASE_URL` for PostgreSQL, `AUTH_SECRET` for a real deployment, and `APPORA_DATA_DIR` to relocate local data. Optional store publishing defaults to `PUBLISH_MODE=mock`; live mode requires `APPORA_PUBLISH_ENCRYPTION_KEY` (32-byte base64 or 64 hex characters) plus `APPLE_PUBLISH_ENABLED`/`GOOGLE_PUBLISH_ENABLED`. Validation lives in `apps/web/lib/env.ts` and `apps/worker/src/env.ts`; secrets are never included in client bundles.
 
 ### Local services
 
@@ -320,6 +326,7 @@ Known issues:
 - Local-to-cloud migration is bounded to 200 captures per import and re-validates every capture through the normal upload pipeline.
 - RTL mirroring uses the first artboard width for shared layers in multi-width panorama sets; per-locale variants can override individual layers.
 - External store acceptance is outstanding: no App Store Connect or Play Console test accounts were used. Local validation is advisory and does not guarantee review approval.
+- Store publishing ships in mock mode. Live Apple/Google adapters are separately feature-flagged and remain disabled until authorized test accounts, scopes and remote console verification are recorded. Live publishing cannot be treated as verified before that gate. Replace mode deletes reviewed screenshots and cannot be rolled back automatically; App Store Connect screenshot order must be checked in the console.
 - AI defaults to a deterministic on-device provider. Remote provider quality/cost depends on the configured endpoint; sensitive-data detection is text/regex-advisory only and cannot read text baked into pixels.
 - Variant previews live in the Devices panel; the main canvas edits the master document, and variant overrides are set in the inspector.
 - Template sample captures are synthetic placeholders generated at instantiation; they are intentionally labelled and must be replaced with real app screenshots.

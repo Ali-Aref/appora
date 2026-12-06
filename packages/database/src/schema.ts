@@ -6,6 +6,16 @@ import type {
   ExportSnapshot,
   ExportValidationResult,
 } from '@appora/export-core';
+import type {
+  PublishJobStatus,
+  PublishPlan,
+  PublishRequest,
+  PublishTargetStatus,
+  RemoteGroup,
+  StoreConnectionAuthType,
+  StoreConnectionStatus,
+  StoreId,
+} from '@appora/publish-core';
 import type { AppPlatform, WorkspaceRole } from '@appora/contracts';
 import {
   boolean,
@@ -646,6 +656,181 @@ export const aiSuggestionDecisions = pgTable(
   },
   (table) => [index('ai_decisions_workspace_idx').on(table.workspaceId)],
 );
+
+/**
+ * Sprint 13 — encrypted store connections, app mappings, cached listing
+ * inventory and immutable publish jobs. Credential material is encrypted by
+ * server-only code before it reaches these columns.
+ */
+export const storeConnections = pgTable(
+  'store_connections',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    storeId: text('store_id').$type<StoreId>().notNull(),
+    name: text('name').notNull(),
+    status: text('status').$type<StoreConnectionStatus>().notNull().default('connected'),
+    authType: text('auth_type').$type<StoreConnectionAuthType>().notNull(),
+    accountLabel: text('account_label').notNull().default(''),
+    scopes: jsonb('scopes').$type<string[]>().notNull().default([]),
+    credentialsCiphertext: text('credentials_ciphertext'),
+    credentialsIv: text('credentials_iv'),
+    credentialsTag: text('credentials_tag'),
+    keyVersion: integer('key_version').notNull().default(1),
+    verifiedAt: timestamp('verified_at', { withTimezone: true, mode: 'date' }),
+    lastError: text('last_error'),
+    revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('store_connections_workspace_idx').on(table.workspaceId),
+    index('store_connections_store_idx').on(table.storeId),
+    uniqueIndex('store_connections_workspace_store_name_unique').on(
+      table.workspaceId,
+      table.storeId,
+      table.name,
+    ),
+  ],
+);
+
+export const storeConnectionApps = pgTable(
+  'store_connection_apps',
+  {
+    id: text('id').primaryKey(),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => storeConnections.id, { onDelete: 'cascade' }),
+    appId: text('app_id')
+      .notNull()
+      .references(() => apps.id, { onDelete: 'cascade' }),
+    remoteAppId: text('remote_app_id').notNull(),
+    remoteAppName: text('remote_app_name').notNull(),
+    platform: text('platform').$type<AppPlatform>().notNull().default('universal'),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('store_connection_apps_connection_app_unique').on(table.connectionId, table.appId),
+    index('store_connection_apps_connection_idx').on(table.connectionId),
+    index('store_connection_apps_app_idx').on(table.appId),
+  ],
+);
+
+export const storeListingCache = pgTable(
+  'store_listing_cache',
+  {
+    id: text('id').primaryKey(),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => storeConnections.id, { onDelete: 'cascade' }),
+    remoteAppId: text('remote_app_id').notNull(),
+    listingId: text('listing_id').notNull(),
+    listingName: text('listing_name').notNull(),
+    remoteAppName: text('remote_app_name').notNull(),
+    /** Remote inventory JSON (RemoteInventory) kept opaque to the database package. */
+    inventory: jsonb('inventory').$type<Record<string, unknown>>().notNull(),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true, mode: 'date' }).notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('store_listing_cache_connection_listing_unique').on(
+      table.connectionId,
+      table.remoteAppId,
+      table.listingId,
+    ),
+    index('store_listing_cache_connection_idx').on(table.connectionId),
+  ],
+);
+
+export const publishJobs = pgTable(
+  'publish_jobs',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id, { onDelete: 'cascade' }),
+    exportJobId: text('export_job_id')
+      .notNull()
+      .references(() => exportJobs.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => storeConnections.id, { onDelete: 'restrict' }),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    status: text('status').$type<PublishJobStatus>().notNull().default('queued'),
+    progress: integer('progress').notNull().default(0),
+    request: jsonb('request').$type<PublishRequest>().notNull(),
+    plan: jsonb('plan').$type<PublishPlan>().notNull(),
+    planHash: text('plan_hash').notNull(),
+    error: text('error'),
+    cancelRequested: boolean('cancel_requested').notNull().default(false),
+    retryCount: integer('retry_count').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    idempotencyKey: text('idempotency_key'),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, mode: 'date' }),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    ...timestamps,
+  },
+  (table) => [
+    index('publish_jobs_workspace_idx').on(table.workspaceId),
+    index('publish_jobs_project_idx').on(table.projectId),
+    index('publish_jobs_release_idx').on(table.releaseId),
+    index('publish_jobs_connection_idx').on(table.connectionId),
+    index('publish_jobs_status_idx').on(table.status),
+    uniqueIndex('publish_jobs_idempotency_unique').on(table.workspaceId, table.idempotencyKey),
+  ],
+);
+
+export const publishTargets = pgTable(
+  'publish_targets',
+  {
+    id: text('id').primaryKey(),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => publishJobs.id, { onDelete: 'cascade' }),
+    groupKey: text('group_key').notNull(),
+    targetId: text('target_id').notNull(),
+    deviceClass: text('device_class').notNull(),
+    displayType: text('display_type').notNull(),
+    storeLocale: text('store_locale').notNull(),
+    status: text('status').$type<PublishTargetStatus>().notNull().default('pending'),
+    totalOperations: integer('total_operations').notNull().default(0),
+    completedOperations: integer('completed_operations').notNull().default(0),
+    failedOperations: integer('failed_operations').notNull().default(0),
+    remoteGroupId: text('remote_group_id'),
+    error: text('error'),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('publish_targets_job_group_unique').on(table.jobId, table.groupKey),
+    index('publish_targets_job_idx').on(table.jobId),
+    index('publish_targets_status_idx').on(table.status),
+  ],
+);
+
+export type StoreConnectionRow = typeof storeConnections.$inferSelect;
+export type StoreConnectionAppRow = typeof storeConnectionApps.$inferSelect;
+export type StoreListingCacheRow = typeof storeListingCache.$inferSelect;
+export type PublishJobRow = typeof publishJobs.$inferSelect;
+export type PublishTargetRow = typeof publishTargets.$inferSelect;
+export type CachedRemoteGroup = RemoteGroup;
 
 export type UserRow = typeof users.$inferSelect;
 export type WorkspaceRow = typeof workspaces.$inferSelect;

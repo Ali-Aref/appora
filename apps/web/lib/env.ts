@@ -60,6 +60,28 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   /** Comma-separated emails granted the platform administrator role on sign-up. */
   ADMIN_EMAILS: z.string().default(''),
+  /** Optional store publishing (Sprint 13). Mock mode works without credentials. */
+  PUBLISHING_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  PUBLISH_MODE: z.enum(['mock', 'live']).default('mock'),
+  APPLE_PUBLISH_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  GOOGLE_PUBLISH_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** 32-byte base64 or 64-character hex key; required for live credentials in production. */
+  APPORA_PUBLISH_ENCRYPTION_KEY: z.string().min(1).optional(),
+  APPORA_PUBLISH_RATE_LIMIT: z.coerce.number().int().min(1).default(12),
+  APPORA_PUBLISH_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  APPORA_PUBLISH_MAX_TARGETS: z.coerce.number().int().min(1).max(24).default(12),
+  APPORA_PUBLISH_TIMEOUT_MS: z.coerce.number().int().min(5_000).default(120_000),
+  APPORA_PUBLISH_PROCESSING_TIMEOUT_MS: z.coerce.number().int().min(5_000).default(180_000),
+  APPORA_PUBLISH_INVENTORY_TTL_SECONDS: z.coerce.number().int().min(30).default(600),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -92,6 +114,13 @@ function buildEnv(): AppEnv {
     if (value.AI_PROVIDER === 'openai-compatible' && !value.AI_BASE_URL) {
       problems.push('AI_BASE_URL is required for openai-compatible providers');
     }
+    if (
+      value.PUBLISHING_ENABLED &&
+      value.PUBLISH_MODE === 'live' &&
+      !value.APPORA_PUBLISH_ENCRYPTION_KEY
+    ) {
+      problems.push('APPORA_PUBLISH_ENCRYPTION_KEY is required for live store publishing');
+    }
     if (problems.length > 0) {
       console.warn(`[appora] Production configuration review: ${problems.join('; ')}.`);
     }
@@ -121,5 +150,12 @@ export function serviceStatus() {
         : env.AI_API_KEY
           ? 'remote-configured'
           : 'remote-missing-credentials',
+    publishing: !env.PUBLISHING_ENABLED
+      ? 'disabled'
+      : env.PUBLISH_MODE === 'mock'
+        ? 'mock'
+        : `${env.APPLE_PUBLISH_ENABLED ? 'apple' : ''}${
+            env.APPLE_PUBLISH_ENABLED && env.GOOGLE_PUBLISH_ENABLED ? '+' : ''
+          }${env.GOOGLE_PUBLISH_ENABLED ? 'google' : ''}`,
   } as const;
 }

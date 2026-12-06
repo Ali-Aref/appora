@@ -466,4 +466,135 @@ export const migrations: Migration[] = [
         ON ai_suggestion_decisions (workspace_id);
     `,
   },
+  {
+    version: 7,
+    name: 'encrypted store connections and publish jobs',
+    sql: `
+      CREATE TABLE IF NOT EXISTS store_connections (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        store_id text NOT NULL,
+        name text NOT NULL,
+        status text NOT NULL DEFAULT 'connected',
+        auth_type text NOT NULL,
+        account_label text NOT NULL DEFAULT '',
+        scopes jsonb NOT NULL DEFAULT '[]'::jsonb,
+        credentials_ciphertext text,
+        credentials_iv text,
+        credentials_tag text,
+        key_version integer NOT NULL DEFAULT 1,
+        verified_at timestamptz,
+        last_error text,
+        revoked_at timestamptz,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT store_connections_store_check
+          CHECK (store_id IN ('apple-app-store', 'google-play')),
+        CONSTRAINT store_connections_status_check
+          CHECK (status IN ('connected', 'error', 'revoked', 'disconnected')),
+        CONSTRAINT store_connections_auth_check
+          CHECK (auth_type IN ('apple-api-key', 'google-service-account'))
+      );
+      CREATE INDEX IF NOT EXISTS store_connections_workspace_idx
+        ON store_connections (workspace_id);
+      CREATE INDEX IF NOT EXISTS store_connections_store_idx
+        ON store_connections (store_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS store_connections_workspace_store_name_unique
+        ON store_connections (workspace_id, store_id, name);
+
+      CREATE TABLE IF NOT EXISTS store_connection_apps (
+        id text PRIMARY KEY,
+        connection_id text NOT NULL REFERENCES store_connections(id) ON DELETE CASCADE,
+        app_id text NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+        remote_app_id text NOT NULL,
+        remote_app_name text NOT NULL,
+        platform text NOT NULL DEFAULT 'universal',
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS store_connection_apps_connection_app_unique
+        ON store_connection_apps (connection_id, app_id);
+      CREATE INDEX IF NOT EXISTS store_connection_apps_connection_idx
+        ON store_connection_apps (connection_id);
+      CREATE INDEX IF NOT EXISTS store_connection_apps_app_idx
+        ON store_connection_apps (app_id);
+
+      CREATE TABLE IF NOT EXISTS store_listing_cache (
+        id text PRIMARY KEY,
+        connection_id text NOT NULL REFERENCES store_connections(id) ON DELETE CASCADE,
+        remote_app_id text NOT NULL,
+        listing_id text NOT NULL,
+        listing_name text NOT NULL,
+        remote_app_name text NOT NULL,
+        inventory jsonb NOT NULL,
+        fetched_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS store_listing_cache_connection_listing_unique
+        ON store_listing_cache (connection_id, remote_app_id, listing_id);
+      CREATE INDEX IF NOT EXISTS store_listing_cache_connection_idx
+        ON store_listing_cache (connection_id);
+
+      CREATE TABLE IF NOT EXISTS publish_jobs (
+        id text PRIMARY KEY,
+        workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        release_id text NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+        export_job_id text NOT NULL REFERENCES export_jobs(id) ON DELETE CASCADE,
+        connection_id text NOT NULL REFERENCES store_connections(id) ON DELETE RESTRICT,
+        created_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        status text NOT NULL DEFAULT 'queued',
+        progress integer NOT NULL DEFAULT 0,
+        request jsonb NOT NULL,
+        plan jsonb NOT NULL,
+        plan_hash text NOT NULL,
+        error text,
+        cancel_requested boolean NOT NULL DEFAULT false,
+        retry_count integer NOT NULL DEFAULT 0,
+        max_attempts integer NOT NULL DEFAULT 3,
+        idempotency_key text,
+        next_attempt_at timestamptz,
+        started_at timestamptz,
+        completed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT publish_jobs_status_check
+          CHECK (status IN ('queued', 'processing', 'completed', 'partial', 'failed', 'cancelled'))
+      );
+      CREATE INDEX IF NOT EXISTS publish_jobs_workspace_idx ON publish_jobs (workspace_id);
+      CREATE INDEX IF NOT EXISTS publish_jobs_project_idx ON publish_jobs (project_id);
+      CREATE INDEX IF NOT EXISTS publish_jobs_release_idx ON publish_jobs (release_id);
+      CREATE INDEX IF NOT EXISTS publish_jobs_connection_idx ON publish_jobs (connection_id);
+      CREATE INDEX IF NOT EXISTS publish_jobs_status_idx ON publish_jobs (status);
+      CREATE UNIQUE INDEX IF NOT EXISTS publish_jobs_idempotency_unique
+        ON publish_jobs (workspace_id, idempotency_key);
+
+      CREATE TABLE IF NOT EXISTS publish_targets (
+        id text PRIMARY KEY,
+        job_id text NOT NULL REFERENCES publish_jobs(id) ON DELETE CASCADE,
+        group_key text NOT NULL,
+        target_id text NOT NULL,
+        device_class text NOT NULL,
+        display_type text NOT NULL,
+        store_locale text NOT NULL,
+        status text NOT NULL DEFAULT 'pending',
+        total_operations integer NOT NULL DEFAULT 0,
+        completed_operations integer NOT NULL DEFAULT 0,
+        failed_operations integer NOT NULL DEFAULT 0,
+        remote_group_id text,
+        error text,
+        started_at timestamptz,
+        completed_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT publish_targets_status_check
+          CHECK (status IN ('pending', 'uploading', 'verifying', 'completed', 'failed', 'skipped'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS publish_targets_job_group_unique
+        ON publish_targets (job_id, group_key);
+      CREATE INDEX IF NOT EXISTS publish_targets_job_idx ON publish_targets (job_id);
+      CREATE INDEX IF NOT EXISTS publish_targets_status_idx ON publish_targets (status);
+    `,
+  },
 ];

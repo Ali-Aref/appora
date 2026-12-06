@@ -242,6 +242,9 @@ importers:
       '@appora/localization-core':
         specifier: workspace:*
         version: link:../../packages/localization-core
+      '@appora/publish-core':
+        specifier: workspace:*
+        version: link:../../packages/publish-core
       '@appora/release-core':
         specifier: workspace:*
         version: link:../../packages/release-core
@@ -462,6 +465,9 @@ importers:
       '@appora/export-core':
         specifier: workspace:*
         version: link:../export-core
+      '@appora/publish-core':
+        specifier: workspace:*
+        version: link:../publish-core
       '@electric-sql/pglite':
         specifier: ^0.6.1
         version: 0.6.1
@@ -553,6 +559,22 @@ importers:
       '@appora/editor-core':
         specifier: workspace:*
         version: link:../editor-core
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@24.19.4)(jiti@2.7.0)(jsdom@27.4.0(supports-color@7.2.0))(lightningcss@1.33.0)(supports-color@7.2.0)(tsx@4.23.15)
+
+  packages/publish-core:
+    dependencies:
+      '@appora/store-specs':
+        specifier: workspace:*
+        version: link:../store-specs
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
     devDependencies:
       typescript:
         specifier: ^5.9.3

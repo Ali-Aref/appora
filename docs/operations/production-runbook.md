@@ -33,11 +33,24 @@ S3_BUCKET=...                    # or mount shared private storage
 APPORA_DATA_DIR=/var/lib/appora  # shared by web and worker when using local storage
 AI_PROVIDER=local                # or openai-compatible + AI_BASE_URL/AI_API_KEY
 AI_REQUIRE_CONSENT=true
+PUBLISHING_ENABLED=false         # keep store publishing off until the live gate is approved
+PUBLISH_MODE=mock                # mock by default; live requires the per-store flags below
+APPORA_PUBLISH_ENCRYPTION_KEY=<32-byte base64 or 64 hex characters>
+# APPLE_PUBLISH_ENABLED=true     # only after authorized Apple test-account verification
+# GOOGLE_PUBLISH_ENABLED=true    # only after authorized Play test-account verification
 ```
 
 OpenAI-compatible providers are optional. With `AI_PROVIDER=local` no project data
 leaves the deployment and no provider key is required. Core editing, translation,
 local-only projects and export never depend on AI.
+
+Store publishing is optional and mock-only by default. Live Apple/Google adapters stay
+disabled until an authorized test account, scopes and remote console verification are
+recorded in the release ticket. Keep `APPORA_PUBLISH_ENCRYPTION_KEY` in the secret
+manager; losing it makes existing encrypted connections unusable and requires
+reconnecting them. Publish jobs are durable in PostgreSQL and executed by the Next.js
+process with a lease; a multi-instance deployment should move the runner to the
+long-lived worker before enabling live publishing.
 
 ## Release procedure
 
@@ -62,6 +75,11 @@ local-only projects and export never depend on AI.
   when `failed` grows for several minutes.
 - `GET /api/v1/admin/ai` returns provider status and aggregated usage. AI failures are
   logged but never block manual work.
+- Publishing: alert on `publish_jobs` stuck in `processing` past
+  `APPORA_PUBLISH_PROCESSING_TIMEOUT_MS`, repeated `rate_limited` events, partial jobs
+  and revoked-connection publish attempts in `audit_events`. Never log credential
+  envelopes or provider private keys. Manual ZIP export must remain healthy regardless
+  of connection or provider status.
 - Export workers log completed/failed/stalled jobs with job ids. Keep logs for at least
   30 days and never log asset bytes, signed URLs or secrets.
 - Add DNS/TLS expiry checks, uptime checks for `/api/health`, PostgreSQL connection

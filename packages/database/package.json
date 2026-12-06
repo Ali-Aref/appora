@@ -15,6 +15,7 @@
     "@appora/contracts": "workspace:*",
     "@appora/design-document": "workspace:*",
     "@appora/export-core": "workspace:*",
+    "@appora/publish-core": "workspace:*",
     "@electric-sql/pglite": "^0.6.1",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.16.3"
